@@ -9,6 +9,9 @@ export const CYL_KAPPA_EPS = 1e-4;
 export const CREASE_SWEEP_END = 0.96;
 export const MAX_VERTICAL_CURL_CONTROL = 2;
 export const VERTICAL_RESISTANCE_SCALE = 0.55;
+export const CURL_SMOOTHING_TAU_MS = 55;
+export const CURL_SMOOTHING_MAX_DT_MS = 100;
+export const CURL_SMOOTHING_EPS = 1e-5;
 
 export interface ConeParams {
   readonly theta: number;
@@ -299,7 +302,7 @@ function rhoCurve(t: number): number {
   return HALF_PI + HALF_PI * (u * u * (3 - 2 * u));
 }
 
-function solveBaseConeParams(t: number, pageWidth: number, hingeSpan = 1): ConeParams {
+function solveBaseConeParamsNormalized(t: number, pageWidth: number, hingeSpan = 1): ConeParams {
   const Ay = -(0.35 + 0.15 * t + 14.5 * Math.pow(t, 8));
   const rho = rhoCurve(t);
   let theta = HALF_PI;
@@ -334,6 +337,18 @@ function solveBaseConeParams(t: number, pageWidth: number, hingeSpan = 1): ConeP
   return { theta, Ay, rho };
 }
 
+/**
+ * Solves base cone parameters `(theta, Ay, rho)` for progress `p in [-1, 1]`
+ * with `cornerBend = 0`, reusable across `coneParamsFromBase`, `cylKappaFromBase`,
+ * and `solveVerticalCurlControlFromBase`.
+ */
+export function solveBaseConeParams(p: number, pageWidth = PAGE_ASPECT, hingeSpan = 1): ConeParams {
+  const t = Number.isFinite(p) ? clamp(Math.abs(p), 0, 1) : 0;
+  const safeWidth = Number.isFinite(pageWidth) && pageWidth > 0 ? pageWidth : PAGE_ASPECT;
+  const safeHingeSpan = Number.isFinite(hingeSpan) && hingeSpan > 0 ? hingeSpan : 1;
+  return solveBaseConeParamsNormalized(t, safeWidth, safeHingeSpan);
+}
+
 function applyCornerBend(
   base: ConeParams,
   t: number,
@@ -361,6 +376,20 @@ function applyCornerBend(
 }
 
 /**
+ * Applies `cornerBend` to pre-solved base cone parameters for progress `p in [-1, 1]`.
+ */
+export function coneParamsFromBase(
+  base: ConeParams,
+  p: number,
+  pageWidth = PAGE_ASPECT,
+  cornerBend = 0,
+): ConeParams {
+  const t = Number.isFinite(p) ? clamp(Math.abs(p), 0, 1) : 0;
+  const safeWidth = Number.isFinite(pageWidth) && pageWidth > 0 ? pageWidth : PAGE_ASPECT;
+  return applyCornerBend(base, t, safeWidth, cornerBend);
+}
+
+/**
  * Maps normalized CSS `--progress` `p in [-1, 1]` to three-stage empirical cone
  * parameters `(theta, Ay, rho)` calibrated so the visible crease sweeps proportionally
  * across `[pageWidth, 0]` over `|p| in [0, CREASE_SWEEP_END]` while keeping deep
@@ -372,29 +401,25 @@ export function coneParams(
   cornerBend = 0,
   hingeSpan = 1,
 ): ConeParams {
-  const t = Number.isFinite(p) ? clamp(Math.abs(p), 0, 1) : 0;
-  const safeWidth = Number.isFinite(pageWidth) && pageWidth > 0 ? pageWidth : PAGE_ASPECT;
-  const safeHingeSpan = Number.isFinite(hingeSpan) && hingeSpan > 0 ? hingeSpan : 1;
-  return applyCornerBend(
-    solveBaseConeParams(t, safeWidth, safeHingeSpan),
-    t,
-    safeWidth,
-    cornerBend,
-  );
+  return coneParamsFromBase(solveBaseConeParams(p, pageWidth, hingeSpan), p, pageWidth, cornerBend);
 }
 
 /**
- * Maps normalized CSS `--progress` `p in [-1, 1]` to cylinder curvature `kappa >= 0`
- * aligned with the calibrated crease trajectory.
+ * Computes cylinder curvature `kappa >= 0` from pre-solved base cone parameters.
  */
-export function cylKappa(p: number, pageWidth = PAGE_ASPECT, hingeSpan = 1): number {
+export function cylKappaFromBase(
+  base: ConeParams,
+  p: number,
+  pageWidth = PAGE_ASPECT,
+  hingeSpan = 1,
+): number {
   const t = Number.isFinite(p) ? clamp(Math.abs(p), 0, 1) : 0;
   if (t === 0 || t >= CREASE_SWEEP_END) {
     return 0;
   }
   const safeWidth = Number.isFinite(pageWidth) && pageWidth > 0 ? pageWidth : PAGE_ASPECT;
   const safeHingeSpan = Number.isFinite(hingeSpan) && hingeSpan > 0 ? hingeSpan : 1;
-  const { theta, Ay, rho } = coneParams(t, safeWidth, 0, safeHingeSpan);
+  const { theta, Ay, rho } = base;
   const targetX = maxConeCreaseX(theta, Ay, rho, safeWidth, safeHingeSpan * 0.5);
   const flatX = safeWidth * Math.cos(rho);
   if (targetX >= flatX - 1e-5) {
@@ -411,6 +436,25 @@ export function cylKappa(p: number, pageWidth = PAGE_ASPECT, hingeSpan = 1): num
     }
   }
   return 0.5 * (lo + hi);
+}
+
+/**
+ * Maps normalized CSS `--progress` `p in [-1, 1]` to cylinder curvature `kappa >= 0`
+ * aligned with the calibrated crease trajectory.
+ */
+export function cylKappa(p: number, pageWidth = PAGE_ASPECT, hingeSpan = 1): number {
+  const t = Number.isFinite(p) ? clamp(Math.abs(p), 0, 1) : 0;
+  if (t === 0 || t >= CREASE_SWEEP_END) {
+    return 0;
+  }
+  const safeWidth = Number.isFinite(pageWidth) && pageWidth > 0 ? pageWidth : PAGE_ASPECT;
+  const safeHingeSpan = Number.isFinite(hingeSpan) && hingeSpan > 0 ? hingeSpan : 1;
+  return cylKappaFromBase(
+    solveBaseConeParamsNormalized(t, safeWidth, safeHingeSpan),
+    t,
+    safeWidth,
+    safeHingeSpan,
+  );
 }
 
 /**
@@ -478,11 +522,11 @@ function evalCurlYAtControl(
 }
 
 /**
- * Solves `(conicContribution, cornerBend)` so a grabbed page-local point `(grabX, grabY)`
- * tracks transverse pointer displacement `deltaYUp` monotonically as closely as the
- * cone and cylinder models allow, saturating at the cone's geometric bending limit.
+ * Solves `(conicContribution, cornerBend)` using pre-solved base cone parameters so a
+ * grabbed page-local point `(grabX, grabY)` tracks transverse pointer displacement `deltaYUp`.
  */
-export function solveVerticalCurlControl(
+export function solveVerticalCurlControlFromBase(
+  base: ConeParams,
   p: number,
   grabX: number,
   grabY: number,
@@ -500,7 +544,6 @@ export function solveVerticalCurlControl(
     0.25 * safeWidth,
   );
   const vStart = 1 - 2 * (safeGrabY / safeHeight);
-  const base = solveBaseConeParams(t, safeWidth, safeHeight);
   const resistanceScale = VERTICAL_RESISTANCE_SCALE * safeHeight;
 
   const yMin = evalCurlYAtControl(
@@ -564,6 +607,54 @@ export function solveVerticalCurlControl(
     conicContribution: clamp(v, -1, 1),
     cornerBend: clamp(Math.abs(v) - 1, 0, 1),
   };
+}
+
+/**
+ * Solves `(conicContribution, cornerBend)` so a grabbed page-local point `(grabX, grabY)`
+ * tracks transverse pointer displacement `deltaYUp` monotonically as closely as the
+ * cone and cylinder models allow, saturating at the cone's geometric bending limit.
+ */
+export function solveVerticalCurlControl(
+  p: number,
+  grabX: number,
+  grabY: number,
+  deltaYUp: number,
+  pageWidth = PAGE_ASPECT,
+  pageHeight = 1,
+): VerticalCurlControl {
+  const base = solveBaseConeParams(p, pageWidth, pageHeight);
+  return solveVerticalCurlControlFromBase(base, p, grabX, grabY, deltaYUp, pageWidth, pageHeight);
+}
+
+/**
+ * Frame-rate-independent exponential damping for curl control values across
+ * variable display refresh rates and throttled mobile touch updates.
+ */
+export function smoothCurlControl(
+  current: number,
+  target: number,
+  dtMs: number,
+  tauMs = CURL_SMOOTHING_TAU_MS,
+  eps = CURL_SMOOTHING_EPS,
+): number {
+  if (!Number.isFinite(target)) {
+    return Number.isFinite(current) ? current : 0;
+  }
+  if (!Number.isFinite(current)) {
+    return target;
+  }
+  const clampedDt = Number.isFinite(dtMs) ? clamp(dtMs, 0, CURL_SMOOTHING_MAX_DT_MS) : 0;
+  if (clampedDt <= 0) {
+    return current;
+  }
+  const diff = target - current;
+  const safeEps = Number.isFinite(eps) && eps >= 0 ? eps : CURL_SMOOTHING_EPS;
+  if (Math.abs(diff) <= safeEps || !Number.isFinite(tauMs) || tauMs <= 0) {
+    return target;
+  }
+  const alpha = 1 - Math.exp(-clampedDt / tauMs);
+  const next = current + diff * alpha;
+  return Math.abs(target - next) <= safeEps ? target : next;
 }
 
 /**

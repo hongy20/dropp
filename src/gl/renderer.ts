@@ -2,16 +2,19 @@ import coneVertSource from "../shaders/cone.vert.glsl?raw";
 import pageFragSource from "../shaders/page.frag.glsl?raw";
 import { createPageModelMatrix, createPerspectiveViewMatrix, multiplyMat4 } from "./camera";
 import {
-  HALF_PI,
-  coneParams,
-  cylKappa,
+  CURL_SMOOTHING_TAU_MS,
+  type ConeParams,
+  coneParamsFromBase,
+  cylKappaFromBase,
   pointerXToConicContribution,
   pointerYToConicContribution,
-  solveVerticalCurlControl,
+  smoothCurlControl,
+  solveBaseConeParams,
+  solveVerticalCurlControlFromBase,
   turnOpacity,
 } from "./coneMath";
 import { createGeometrySync } from "./geometrySync";
-import { createPlaneMesh } from "./planeGeometry";
+import { createFlatQuadMesh, createPlaneMesh } from "./planeGeometry";
 import { createPageTextureManager } from "./textures";
 import type { CanvasPaintEvent, DrawableCanvasElement, HtmlInCanvasWebGL2Context } from "./types";
 
@@ -36,6 +39,7 @@ const PROGRESS_CHANGE_EPS = 1e-5;
 const LIGHT_CHANGE_EPS = 1e-5;
 const CONIC_CHANGE_EPS = 1e-5;
 const PENDING_CONIC_TTL_MS = 300;
+const NOMINAL_FRAME_MS = 1000 / 60;
 
 function compileShader(gl: WebGL2RenderingContext, type: GLenum, source: string): WebGLShader {
   const shader = gl.createShader(type);
@@ -132,9 +136,11 @@ export function initBookRenderer(
   const uPageHeight = gl.getUniformLocation(program, "u_pageHeight");
   const uVertical = gl.getUniformLocation(program, "u_vertical");
   const uZBias = gl.getUniformLocation(program, "u_zBias");
+  const uIsFlat = gl.getUniformLocation(program, "u_isFlat");
   const uLightPos = gl.getUniformLocation(program, "u_lightPos");
 
   const mesh = createPlaneMesh(gl);
+  const flatMesh = createFlatQuadMesh(gl);
   const textureManager = createPageTextureManager(canvas, gl, pages);
   const geometrySync = createGeometrySync(canvas);
   const portraitMediaQuery = window.matchMedia("(orientation: portrait)");
@@ -149,10 +155,13 @@ export function initBookRenderer(
   }
 
   let lightPos: Vec3 = options?.lightPos ?? DEFAULT_LIGHT_POS;
+  let targetConicContribution = 1;
   let activeConicContribution = 1;
   let lastConicContribution = 1;
+  let targetCornerBend = 0;
   let activeCornerBend = 0;
   let lastCornerBend = 0;
+  let lastFrameTimestamp: number | null = null;
   let pendingConicContribution: number | null = null;
   let pendingCornerBend = 0;
   let pendingConicTimestamp = 0;
@@ -171,16 +180,66 @@ export function initBookRenderer(
   let resizeDirty = true;
   let lightDirty = true;
   let lastMode: ReaderMode | null = null;
+  let lastIsVertical: boolean | null = null;
   let lastLayoutSignature = "";
+  let layoutCacheDirty = true;
+  let cachedCanvasRect = new DOMRect(0, 0, 0, 0);
+  let cachedSampleRect = new DOMRect(0, 0, 0, 0);
+  let cachedCenteredRect = new DOMRect(0, 0, 0, 0);
   let settleFramesRemaining = 0;
   let rafId: number | null = null;
   let disposed = false;
 
   const progressScratch = new Float64Array(pageEntries.length);
   const lastProgress = new Float64Array(pageEntries.length).fill(Number.NaN);
+  const pageCssWidths = new Float64Array(pageEntries.length);
+  const pageCssHeights = new Float64Array(pageEntries.length);
   const mvpScratch = new Float32Array(16);
 
-  function drawPageMesh(
+  function refreshLayoutMetrics(): void {
+    cachedCanvasRect = canvas.getBoundingClientRect();
+    if (pageEntries.length > 0) {
+      cachedSampleRect = pageEntries[0].frame.getBoundingClientRect();
+      const centeredLeft =
+        cachedCanvasRect.left + (cachedCanvasRect.width - cachedSampleRect.width) * 0.5;
+      const centeredTop =
+        cachedCanvasRect.top + (cachedCanvasRect.height - cachedSampleRect.height) * 0.5;
+      cachedCenteredRect = new DOMRect(
+        centeredLeft,
+        centeredTop,
+        cachedSampleRect.width,
+        cachedSampleRect.height,
+      );
+      for (let i = 0; i < pageEntries.length; i += 1) {
+        const cs = getComputedStyle(pageEntries[i].content);
+        pageCssWidths[i] = parseFloat(cs.width);
+        pageCssHeights[i] = parseFloat(cs.height);
+      }
+    } else {
+      cachedSampleRect = new DOMRect(0, 0, 0, 0);
+      cachedCenteredRect = new DOMRect(0, 0, 0, 0);
+    }
+    layoutCacheDirty = false;
+  }
+
+  function drawFlatPageMesh(
+    mvp: Float32Array,
+    model: Float32Array,
+    texture: WebGLTexture,
+    opacity: number,
+    zBias: number,
+  ): void {
+    gl.bindVertexArray(flatMesh.vao);
+    gl.uniform1f(uIsFlat, 1);
+    gl.uniformMatrix4fv(uMvp, false, mvp);
+    gl.uniformMatrix4fv(uModel, false, model);
+    gl.uniform1f(uOpacity, opacity);
+    gl.uniform1f(uZBias, zBias);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.drawElements(gl.TRIANGLES, flatMesh.indexCount, gl.UNSIGNED_SHORT, 0);
+  }
+
+  function drawCurledPageMesh(
     mvp: Float32Array,
     model: Float32Array,
     texture: WebGLTexture,
@@ -192,6 +251,8 @@ export function initBookRenderer(
     cylKappaValue: number,
     zBias: number,
   ): void {
+    gl.bindVertexArray(mesh.vao);
+    gl.uniform1f(uIsFlat, 0);
     gl.uniformMatrix4fv(uMvp, false, mvp);
     gl.uniformMatrix4fv(uModel, false, model);
     gl.uniform1f(uOpacity, opacity);
@@ -210,6 +271,7 @@ export function initBookRenderer(
     if (rect.width <= 0 || rect.height <= 0) {
       return false;
     }
+    layoutCacheDirty = true;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const targetW = Math.max(1, Math.round(rect.width * dpr));
     const targetH = Math.max(1, Math.round(rect.height * dpr));
@@ -230,19 +292,35 @@ export function initBookRenderer(
       return;
     }
 
-    const canvasRect = canvas.getBoundingClientRect();
+    const mode = readActiveMode();
+    const isVertical = isVerticalLayoutActive();
+    const modeChanged = mode !== lastMode;
+    const verticalChanged = isVertical !== lastIsVertical;
+
+    if (
+      layoutCacheDirty ||
+      resizeDirty ||
+      modeChanged ||
+      verticalChanged ||
+      cachedCanvasRect.width <= 0 ||
+      cachedCanvasRect.height <= 0 ||
+      (pageEntries.length > 0 && (cachedSampleRect.width <= 0 || cachedSampleRect.height <= 0))
+    ) {
+      refreshLayoutMetrics();
+    }
+
+    const canvasRect = cachedCanvasRect;
     if (
       canvasRect.width <= 0 ||
       canvasRect.height <= 0 ||
       canvas.width <= 0 ||
       canvas.height <= 0
     ) {
+      lastFrameTimestamp = null;
       return;
     }
 
-    const mode = readActiveMode();
-    const isVertical = isVerticalLayoutActive();
-    const modeChanged = mode !== lastMode;
+    const dtMs = lastFrameTimestamp !== null ? now - lastFrameTimestamp : NOMINAL_FRAME_MS;
 
     let progressChanged = false;
     for (let i = 0; i < pageEntries.length; i += 1) {
@@ -256,6 +334,7 @@ export function initBookRenderer(
     let settledIdx = -1;
     let turningIdx = -1;
     let underIdx = -1;
+    let startedNewTurn = false;
     if (mode === "curl") {
       for (let i = 0; i < pageEntries.length; i += 1) {
         const p = progressScratch[i];
@@ -274,14 +353,22 @@ export function initBookRenderer(
           (isPointerDragging || now - pendingConicTimestamp <= PENDING_CONIC_TTL_MS);
 
         if (activeTurnPage === -1) {
-          activeConicContribution = hasFreshPendingConic ? (pendingConicContribution ?? 1) : 1;
-          activeCornerBend = hasFreshPendingConic ? pendingCornerBend : 0;
+          startedNewTurn = true;
+          const initialConic = hasFreshPendingConic ? (pendingConicContribution ?? 1) : 1;
+          const initialBend = hasFreshPendingConic ? pendingCornerBend : 0;
+          targetConicContribution = initialConic;
+          activeConicContribution = initialConic;
+          targetCornerBend = initialBend;
+          activeCornerBend = initialBend;
           pendingConicContribution = null;
           pendingCornerBend = 0;
           activeTurnPage = turningIdx;
         } else if (turningIdx !== activeTurnPage) {
           if (hasFreshPendingConic) {
-            activeConicContribution = pendingConicContribution ?? activeConicContribution;
+            const nextConic = pendingConicContribution ?? activeConicContribution;
+            targetConicContribution = nextConic;
+            activeConicContribution = nextConic;
+            targetCornerBend = pendingCornerBend;
             activeCornerBend = pendingCornerBend;
           }
           pendingConicContribution = null;
@@ -290,6 +377,7 @@ export function initBookRenderer(
         }
       } else if (underIdx === -1) {
         activeTurnPage = -1;
+        targetCornerBend = 0;
         activeCornerBend = 0;
         if (
           pendingConicContribution !== null &&
@@ -302,6 +390,7 @@ export function initBookRenderer(
       }
     } else {
       activeTurnPage = -1;
+      targetCornerBend = 0;
       activeCornerBend = 0;
     }
 
@@ -315,10 +404,8 @@ export function initBookRenderer(
     }> = [];
 
     if (mode === "curl") {
-      const sampleRect = pageEntries[0].frame.getBoundingClientRect();
-      const centeredLeft = canvasRect.left + (canvasRect.width - sampleRect.width) * 0.5;
-      const centeredTop = canvasRect.top + (canvasRect.height - sampleRect.height) * 0.5;
-      centeredRect = new DOMRect(centeredLeft, centeredTop, sampleRect.width, sampleRect.height);
+      const sampleRect = cachedSampleRect;
+      centeredRect = pageEntries.length > 0 ? cachedCenteredRect : null;
       layoutSignature = `curl:${isVertical ? "v" : "h"}:${canvasRect.width.toFixed(1)}x${canvasRect.height.toFixed(1)}:${sampleRect.width.toFixed(2)}x${sampleRect.height.toFixed(2)}`;
     } else {
       const sigParts: string[] = [mode, isVertical ? "v" : "h"];
@@ -336,18 +423,49 @@ export function initBookRenderer(
       layoutSignature = sigParts.join("|");
     }
 
-    if (
+    const sweepLength = isVertical ? mesh.height : mesh.width;
+    const hingeSpan = isVertical ? mesh.width : mesh.height;
+    let baseCone: ConeParams | null = null;
+
+    if (mode === "curl" && turningIdx !== -1) {
+      if (isPointerDragging && centeredRect && centeredRect.width > 0 && centeredRect.height > 0) {
+        baseCone = solveBaseConeParams(progressScratch[turningIdx], sweepLength, hingeSpan);
+        const solved = solveDragControl(
+          baseCone,
+          progressScratch[turningIdx],
+          centeredRect,
+          isVertical,
+        );
+        targetConicContribution = solved.conicContribution;
+        targetCornerBend = solved.cornerBend;
+        if (startedNewTurn) {
+          activeConicContribution = targetConicContribution;
+          activeCornerBend = targetCornerBend;
+        }
+      }
+      if (!startedNewTurn) {
+        activeConicContribution = smoothCurlControl(
+          activeConicContribution,
+          targetConicContribution,
+          dtMs,
+          CURL_SMOOTHING_TAU_MS,
+          CONIC_CHANGE_EPS,
+        );
+        activeCornerBend = smoothCurlControl(
+          activeCornerBend,
+          targetCornerBend,
+          dtMs,
+          CURL_SMOOTHING_TAU_MS,
+          CONIC_CHANGE_EPS,
+        );
+      }
+    }
+
+    const controlsConverging =
       mode === "curl" &&
       turningIdx !== -1 &&
-      isPointerDragging &&
-      centeredRect &&
-      centeredRect.width > 0 &&
-      centeredRect.height > 0
-    ) {
-      const solved = solveDragControl(progressScratch[turningIdx], centeredRect, isVertical);
-      activeConicContribution = solved.conicContribution;
-      activeCornerBend = solved.cornerBend;
-    }
+      (Math.abs(targetConicContribution - activeConicContribution) > CONIC_CHANGE_EPS ||
+        Math.abs(targetCornerBend - activeCornerBend) > CONIC_CHANGE_EPS);
 
     const conicChanged =
       Math.abs(activeConicContribution - lastConicContribution) > CONIC_CHANGE_EPS ||
@@ -364,10 +482,18 @@ export function initBookRenderer(
       layoutChanged;
 
     if (!shouldDraw) {
+      if (controlsConverging) {
+        scheduleRender();
+        lastFrameTimestamp = now;
+        return;
+      }
       if (settleFramesRemaining > 0) {
         settleFramesRemaining -= 1;
         scheduleRender();
+        lastFrameTimestamp = now;
+        return;
       }
+      lastFrameTimestamp = null;
       return;
     }
 
@@ -375,6 +501,7 @@ export function initBookRenderer(
     resizeDirty = false;
     lightDirty = false;
     lastMode = mode;
+    lastIsVertical = isVertical;
     lastConicContribution = activeConicContribution;
     lastCornerBend = activeCornerBend;
     lastLayoutSignature = layoutSignature;
@@ -382,6 +509,9 @@ export function initBookRenderer(
 
     if (progressChanged || layoutChanged) {
       settleFramesRemaining = 2;
+      scheduleRender();
+    }
+    if (controlsConverging) {
       scheduleRender();
     }
 
@@ -396,16 +526,12 @@ export function initBookRenderer(
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
     gl.useProgram(program);
-    gl.bindVertexArray(mesh.vao);
     gl.activeTexture(gl.TEXTURE0);
     gl.uniform1i(uPageTex, 0);
     gl.uniform1f(uPageWidth, mesh.width);
     gl.uniform1f(uPageHeight, mesh.height);
     gl.uniform1f(uVertical, isVertical ? 1 : 0);
     gl.uniform3f(uLightPos, lightPos[0], lightPos[1], lightPos[2]);
-
-    const sweepLength = isVertical ? mesh.height : mesh.width;
-    const hingeSpan = isVertical ? mesh.width : mesh.height;
 
     const vpMatrix = createPerspectiveViewMatrix(canvasRect.width, canvasRect.height);
 
@@ -420,10 +546,13 @@ export function initBookRenderer(
       for (let i = 0; i < pageEntries.length; i += 1) {
         const { content } = pageEntries[i];
         if (i === activeIdx) {
-          const cs = getComputedStyle(content);
-          const cssWidth = parseFloat(cs.width);
-          const cssHeight = parseFloat(cs.height);
-          geometrySync.syncPage(content, centeredRect, canvasRect, cssWidth, cssHeight);
+          geometrySync.syncPage(
+            content,
+            centeredRect,
+            canvasRect,
+            pageCssWidths[i],
+            pageCssHeights[i],
+          );
         } else {
           geometrySync.hideElement(content);
         }
@@ -442,15 +571,21 @@ export function initBookRenderer(
         if (baseIdx !== -1) {
           const baseTex = textureManager.getTexture(pageEntries[baseIdx].content);
           if (baseTex) {
-            drawPageMesh(mvpScratch, centeredModel, baseTex, 1, HALF_PI, -1.0, 0, 1, 0, -0.002);
+            drawFlatPageMesh(mvpScratch, centeredModel, baseTex, 1, -0.002);
           }
         }
         if (turningIdx !== -1) {
           const turnTex = textureManager.getTexture(pageEntries[turningIdx].content);
           if (turnTex) {
             const p = progressScratch[turningIdx];
-            const { theta, Ay, rho } = coneParams(p, sweepLength, activeCornerBend, hingeSpan);
-            drawPageMesh(
+            const resolvedBase = baseCone ?? solveBaseConeParams(p, sweepLength, hingeSpan);
+            const { theta, Ay, rho } = coneParamsFromBase(
+              resolvedBase,
+              p,
+              sweepLength,
+              activeCornerBend,
+            );
+            drawCurledPageMesh(
               mvpScratch,
               centeredModel,
               turnTex,
@@ -459,7 +594,7 @@ export function initBookRenderer(
               Ay,
               rho,
               activeConicContribution,
-              cylKappa(p, sweepLength, hingeSpan),
+              cylKappaFromBase(resolvedBase, p, sweepLength, hingeSpan),
               0,
             );
           }
@@ -467,7 +602,7 @@ export function initBookRenderer(
       } else if (settledIdx !== -1) {
         const settledTex = textureManager.getTexture(pageEntries[settledIdx].content);
         if (settledTex) {
-          drawPageMesh(mvpScratch, centeredModel, settledTex, 1, HALF_PI, -1.0, 0, 1, 0, 0);
+          drawFlatPageMesh(mvpScratch, centeredModel, settledTex, 1, 0);
         }
       }
     } else {
@@ -478,11 +613,14 @@ export function initBookRenderer(
         }
       }
 
-      for (const { content, rect } of flatVisiblePages) {
-        const cs = getComputedStyle(content);
-        const cssWidth = parseFloat(cs.width);
-        const cssHeight = parseFloat(cs.height);
-        geometrySync.syncPage(content, rect, canvasRect, cssWidth, cssHeight);
+      for (const { index, content, rect } of flatVisiblePages) {
+        geometrySync.syncPage(
+          content,
+          rect,
+          canvasRect,
+          pageCssWidths[index],
+          pageCssHeights[index],
+        );
       }
 
       for (let i = flatVisiblePages.length - 1; i >= 0; i -= 1) {
@@ -493,11 +631,12 @@ export function initBookRenderer(
         }
         const modelMatrix = createPageModelMatrix(rect, canvasRect, mesh.width, mesh.height);
         multiplyMat4(vpMatrix, modelMatrix, mvpScratch);
-        drawPageMesh(mvpScratch, modelMatrix, texture, opacity, HALF_PI, -1.0, 0, 1, 0, 0);
+        drawFlatPageMesh(mvpScratch, modelMatrix, texture, opacity, 0);
       }
     }
 
     gl.bindVertexArray(null);
+    lastFrameTimestamp = rafId !== null ? now : null;
   }
 
   function scheduleRender(): void {
@@ -520,23 +659,20 @@ export function initBookRenderer(
     scheduleRender();
   }
 
-  function getCenteredPageRect(): {
-    readonly left: number;
-    readonly top: number;
-    readonly width: number;
-    readonly height: number;
-  } {
-    const canvasRect = canvas.getBoundingClientRect();
-    const sampleRect = pageEntries[0].frame.getBoundingClientRect();
-    return {
-      left: canvasRect.left + (canvasRect.width - sampleRect.width) * 0.5,
-      top: canvasRect.top + (canvasRect.height - sampleRect.height) * 0.5,
-      width: sampleRect.width,
-      height: sampleRect.height,
-    };
+  function getCenteredPageRect(): DOMRect {
+    if (
+      layoutCacheDirty ||
+      cachedCanvasRect.width <= 0 ||
+      cachedCanvasRect.height <= 0 ||
+      (pageEntries.length > 0 && (cachedSampleRect.width <= 0 || cachedSampleRect.height <= 0))
+    ) {
+      refreshLayoutMetrics();
+    }
+    return cachedCenteredRect;
   }
 
   function solveDragControl(
+    baseCone: ConeParams,
     p: number,
     pageRect: { readonly width: number; readonly height: number },
     vertical: boolean,
@@ -548,11 +684,20 @@ export function initBookRenderer(
         pageRect.width > 0
           ? ((grabStartClientX - activePointerClientX) / pageRect.width) * mesh.width
           : 0;
-      return solveVerticalCurlControl(p, grabU, grabV, deltaV, mesh.height, mesh.width);
+      return solveVerticalCurlControlFromBase(
+        baseCone,
+        p,
+        grabU,
+        grabV,
+        deltaV,
+        mesh.height,
+        mesh.width,
+      );
     }
     const deltaYUp =
       pageRect.height > 0 ? (grabStartClientY - activePointerClientY) / pageRect.height : 0;
-    return solveVerticalCurlControl(
+    return solveVerticalCurlControlFromBase(
+      baseCone,
       p,
       grabNormX * mesh.width,
       grabNormY * mesh.height,
@@ -596,7 +741,15 @@ export function initBookRenderer(
       scheduleRender();
     } else {
       const pageRect = getCenteredPageRect();
-      const solved = solveDragControl(0, pageRect, isVerticalLayoutActive());
+      const vertical = isVerticalLayoutActive();
+      const sweepLength = vertical ? mesh.height : mesh.width;
+      const hingeSpan = vertical ? mesh.width : mesh.height;
+      const solved = solveDragControl(
+        solveBaseConeParams(0, sweepLength, hingeSpan),
+        0,
+        pageRect,
+        vertical,
+      );
       pendingConicContribution = solved.conicContribution;
       pendingCornerBend = solved.cornerBend;
       pendingConicTimestamp = performance.now();
@@ -610,6 +763,13 @@ export function initBookRenderer(
     isPointerDragging = false;
     activePointerId = null;
     activeTouchId = null;
+    if (
+      activeTurnPage !== -1 &&
+      (Math.abs(targetConicContribution - activeConicContribution) > CONIC_CHANGE_EPS ||
+        Math.abs(targetCornerBend - activeCornerBend) > CONIC_CHANGE_EPS)
+    ) {
+      scheduleRender();
+    }
   }
 
   function onPointerDown(event: PointerEvent): void {
@@ -698,6 +858,7 @@ export function initBookRenderer(
   function onOrientationChange(): void {
     pendingConicContribution = null;
     pendingCornerBend = 0;
+    layoutCacheDirty = true;
     resizeDirty = true;
     canvas.requestPaint?.();
     scheduleRender();
@@ -706,10 +867,11 @@ export function initBookRenderer(
   updateCanvasSize();
 
   const resizeObserver = new ResizeObserver(() => {
+    layoutCacheDirty = true;
     if (updateCanvasSize()) {
       canvas.requestPaint?.();
-      scheduleRender();
     }
+    scheduleRender();
   });
   resizeObserver.observe(canvas);
   portraitMediaQuery.addEventListener("change", onOrientationChange);
@@ -770,6 +932,7 @@ export function initBookRenderer(
       window.removeEventListener("keydown", onNonPointerNavigation);
       textureManager.dispose();
       mesh.dispose();
+      flatMesh.dispose();
       gl.deleteProgram(program);
     },
   };

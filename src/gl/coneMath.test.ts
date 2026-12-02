@@ -3,13 +3,18 @@ import {
   AY_END,
   AY_START,
   CREASE_SWEEP_END,
+  CURL_SMOOTHING_EPS,
+  CURL_SMOOTHING_MAX_DT_MS,
+  CURL_SMOOTHING_TAU_MS,
   CYL_KAPPA_EPS,
   CYL_KAPPA_MAX,
   HALF_PI,
   THETA_MIN,
   VERTICAL_RESISTANCE_SCALE,
   coneParams,
+  coneParamsFromBase,
   cylKappa,
+  cylKappaFromBase,
   deformVertexCone,
   deformVertexCurl,
   deformVertexCylinder,
@@ -22,7 +27,10 @@ import {
   maxCylCreaseX,
   pointerXToConicContribution,
   pointerYToConicContribution,
+  smoothCurlControl,
+  solveBaseConeParams,
   solveVerticalCurlControl,
+  solveVerticalCurlControlFromBase,
   targetCreaseNorm,
   turnOpacity,
 } from "./coneMath";
@@ -900,5 +908,102 @@ describe("top-hinge vertical layout curl", () => {
       PAGE_ASPECT,
     );
     expect(centerRight.conicContribution).toBeCloseTo(-centerLeft.conicContribution, 4);
+  });
+});
+
+describe("smoothCurlControl", () => {
+  it("returns exact current for zero, negative, or NaN dtMs", () => {
+    expect(smoothCurlControl(0.25, 0.9, 0)).toBe(0.25);
+    expect(smoothCurlControl(-0.4, 0.8, -16)).toBe(-0.4);
+    expect(smoothCurlControl(0.3, -0.7, Number.NaN)).toBe(0.3);
+  });
+
+  it("clamps dtMs at CURL_SMOOTHING_MAX_DT_MS and handles non-finite inputs safely", () => {
+    const atMax = smoothCurlControl(-0.5, 1, CURL_SMOOTHING_MAX_DT_MS);
+    const overMax = smoothCurlControl(-0.5, 1, 500);
+    expect(overMax).toBe(atMax);
+    expect(atMax).toBeGreaterThan(-0.5);
+    expect(atMax).toBeLessThan(1);
+
+    expect(smoothCurlControl(0.4, Number.NaN, 16)).toBe(0.4);
+    expect(smoothCurlControl(Number.NaN, Number.NaN, 16)).toBe(0);
+    expect(smoothCurlControl(Number.NaN, 0.75, 16)).toBe(0.75);
+    expect(smoothCurlControl(0.2, 0.9, 16, 0)).toBe(0.9);
+  });
+
+  it("eases monotonically across 60 Hz and 120 Hz steps with frame-rate independence", () => {
+    expect(CURL_SMOOTHING_TAU_MS).toBeGreaterThan(0);
+
+    let pos = -0.8;
+    for (let i = 0; i < 12; i += 1) {
+      const next = smoothCurlControl(pos, 0.8, 16.67);
+      expect(next).toBeGreaterThan(pos);
+      expect(next).toBeLessThanOrEqual(0.8);
+      pos = next;
+    }
+
+    let neg = 0.8;
+    for (let i = 0; i < 12; i += 1) {
+      const next = smoothCurlControl(neg, -0.8, 16.67);
+      expect(next).toBeLessThan(neg);
+      expect(next).toBeGreaterThanOrEqual(-0.8);
+      neg = next;
+    }
+
+    const one60Hz = smoothCurlControl(0, 1, 1000 / 60);
+    const half120Hz = smoothCurlControl(0, 1, 1000 / 120);
+    const two120Hz = smoothCurlControl(half120Hz, 1, 1000 / 120);
+    expect(two120Hz).toBeCloseTo(one60Hz, 12);
+  });
+
+  it("converges to exact target in finite steps via epsilon snap", () => {
+    let val = -1;
+    let steps = 0;
+    while (val !== 1 && steps < 200) {
+      val = smoothCurlControl(val, 1, 16.67);
+      steps += 1;
+    }
+    expect(val).toBe(1);
+    expect(steps).toBeLessThan(120);
+
+    expect(smoothCurlControl(1 - CURL_SMOOTHING_EPS * 0.5, 1, 16.67)).toBe(1);
+  });
+});
+
+describe("single-pass base cone helpers", () => {
+  it("match standalone coneParams, cylKappa, and solveVerticalCurlControl exactly", () => {
+    const progressSamples = [-1.5, -1, -0.5, 0, 0.15, 0.35, 0.72, CREASE_SWEEP_END, 1, 1.5];
+    const layouts: Array<readonly [number, number]> = [
+      [PAGE_ASPECT, 1],
+      [1, PAGE_ASPECT],
+    ];
+
+    for (const [w, h] of layouts) {
+      for (const p of progressSamples) {
+        const base = solveBaseConeParams(p, w, h);
+
+        for (const bend of [0, 0.4, 1]) {
+          const fromBase = coneParamsFromBase(base, p, w, bend);
+          const standalone = coneParams(p, w, bend, h);
+          expect(fromBase.theta).toBe(standalone.theta);
+          expect(fromBase.Ay).toBe(standalone.Ay);
+          expect(fromBase.rho).toBe(standalone.rho);
+        }
+
+        expect(cylKappaFromBase(base, p, w, h)).toBe(cylKappa(p, w, h));
+
+        for (const [gx, gy, dy] of [
+          [0.9 * w, 0.1 * h, 0.15],
+          [0.85 * w, 0.5 * h, -0.15],
+          [0.8 * w, 0.9 * h, -0.4],
+          [0.5 * w, 0.5 * h, 0],
+        ] as const) {
+          const ctrlFromBase = solveVerticalCurlControlFromBase(base, p, gx, gy, dy, w, h);
+          const ctrlStandalone = solveVerticalCurlControl(p, gx, gy, dy, w, h);
+          expect(ctrlFromBase.conicContribution).toBe(ctrlStandalone.conicContribution);
+          expect(ctrlFromBase.cornerBend).toBe(ctrlStandalone.cornerBend);
+        }
+      }
+    }
   });
 });
