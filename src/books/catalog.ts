@@ -18,6 +18,15 @@ export const BOOKS: readonly BookManifest[] = [
     basePath: "books/malaga",
     coverPath: "books/malaga/page_1.svg",
   },
+  {
+    id: "daily-prophet",
+    title: "The Daily Prophet",
+    subtitle: "The Wizard World’s Beguiling Broadsheet",
+    pageCount: 4,
+    aspectRatio: "1000 / 1414",
+    basePath: "books/daily-prophet",
+    coverPath: "books/daily-prophet/page_1.svg",
+  },
 ];
 
 /**

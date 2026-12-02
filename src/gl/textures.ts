@@ -20,6 +20,7 @@ export interface PageTextureManager {
     changedElements: ReadonlyArray<Element> | undefined,
     checkResize: boolean,
     zoomTarget?: ZoomRasterTarget,
+    forceElements?: ReadonlyArray<HTMLElement>,
   ): number;
   getTexture(el: HTMLElement): WebGLTexture | null;
   dispose(): void;
@@ -76,8 +77,9 @@ export function createPageTextureManager(
   }
 
   return {
-    syncOnPaint(changedElements, checkResize, zoomTarget) {
+    syncOnPaint(changedElements, checkResize, zoomTarget, forceElements) {
       const changedSet = new Set(changedElements ?? []);
+      const forceSet = forceElements && forceElements.length > 0 ? new Set(forceElements) : null;
       const zoomSet =
         zoomTarget && zoomTarget.scale > 1 && zoomTarget.elements.length > 0
           ? new Set(zoomTarget.elements)
@@ -87,7 +89,7 @@ export function createPageTextureManager(
 
       for (const el of pages) {
         let entry = entries.get(el);
-        const isChanged = changedSet.has(el);
+        const isChanged = changedSet.has(el) || (forceSet?.has(el) ?? false);
         const desiredScale = zoomSet?.has(el) ? (zoomTarget?.scale ?? 1) : 1;
         const zoomScaleChanged =
           entry !== undefined && Math.abs(entry.zoomScale - desiredScale) > 0.05;

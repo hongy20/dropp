@@ -18,6 +18,7 @@ import {
   deformVertexCone,
   deformVertexCurl,
   deformVertexCylinder,
+  deformVertexLandscapeBackwardCurl,
   deformVertexTopCone,
   deformVertexTopHingeCone,
   deformVertexTopHingeCylinder,
@@ -27,6 +28,7 @@ import {
   maxCylCreaseX,
   pointerXToConicContribution,
   pointerYToConicContribution,
+  resolveLandscapeTurnDirection,
   smoothCurlControl,
   solveBaseConeParams,
   solveSpreadBaseConeParams,
@@ -1076,5 +1078,140 @@ describe("landscape spread curl calibration", () => {
         }
       }
     }
+  });
+});
+
+describe("deformVertexLandscapeBackwardCurl and resolveLandscapeTurnDirection", () => {
+  const grid = sampleGrid(10);
+
+  it("mirrors flat endpoints across the spine, lifts +Z mid-turn, and preserves isometry", () => {
+    const start = solveSpreadBaseConeParams(0);
+    const startKappa = spreadCylKappaFromBase(start, 0);
+    for (const [px, py] of grid) {
+      const [vx, vy, vz] = deformVertexLandscapeBackwardCurl(
+        px,
+        py,
+        start.theta,
+        start.Ay,
+        start.rho,
+        startKappa,
+        1,
+      );
+      expect(vx).toBeCloseTo(-px, 12);
+      expect(vy).toBeCloseTo(py, 12);
+      expect(vz).toBeCloseTo(0, 12);
+    }
+
+    const end = solveSpreadBaseConeParams(1);
+    const endKappa = spreadCylKappaFromBase(end, 1);
+    for (const [px, py] of grid) {
+      const [vx, vy, vz] = deformVertexLandscapeBackwardCurl(
+        px,
+        py,
+        end.theta,
+        end.Ay,
+        end.rho,
+        endKappa,
+        1,
+      );
+      expect(vx).toBeCloseTo(px, 10);
+      expect(vy).toBeCloseTo(py, 10);
+      expect(vz).toBeCloseTo(0, 10);
+    }
+
+    const mid = solveSpreadBaseConeParams(0.5);
+    const midKappa = spreadCylKappaFromBase(mid, 0.5);
+    for (const conic of [-1, 0, 1]) {
+      const [outerX, , outerZ] = deformVertexLandscapeBackwardCurl(
+        PAGE_ASPECT,
+        0.5,
+        mid.theta,
+        mid.Ay,
+        mid.rho,
+        midKappa,
+        conic,
+      );
+      expect(Number.isFinite(outerX)).toBe(true);
+      expect(outerZ).toBeGreaterThan(0);
+
+      for (const [px, py] of grid) {
+        const [vx, vy, vz] = deformVertexLandscapeBackwardCurl(
+          px,
+          py,
+          mid.theta,
+          mid.Ay,
+          mid.rho,
+          midKappa,
+          conic,
+        );
+        expect(Number.isFinite(vx)).toBe(true);
+        expect(Number.isFinite(vy)).toBe(true);
+        expect(Number.isFinite(vz)).toBe(true);
+        if (conic === 1) {
+          expect(Math.hypot(vx, vy - mid.Ay, vz)).toBeCloseTo(Math.hypot(px, py - mid.Ay), 9);
+        } else if (conic === -1) {
+          const topAy = 1 - mid.Ay;
+          expect(Math.hypot(vx, vy - topAy, vz)).toBeCloseTo(Math.hypot(px, py - topAy), 9);
+        }
+      }
+    }
+  });
+
+  it("locks turn direction per active turn and handles forward, backward, and multi-spread crossings", () => {
+    expect(
+      resolveLandscapeTurnDirection({
+        turningIdx: 1,
+        underIdx: 2,
+        progress: 0.08,
+        prevTurnPage: -1,
+        lastSettledIdx: 1,
+        currentDir: 1,
+      }),
+    ).toBe(1);
+
+    expect(
+      resolveLandscapeTurnDirection({
+        turningIdx: 1,
+        underIdx: 2,
+        progress: 0.92,
+        prevTurnPage: -1,
+        lastSettledIdx: 2,
+        currentDir: 1,
+      }),
+    ).toBe(-1);
+
+    // Partial backward pull releasing back toward p=1 must stay locked at -1.
+    expect(
+      resolveLandscapeTurnDirection({
+        turningIdx: 1,
+        underIdx: 2,
+        progress: 0.4,
+        prevTurnPage: 1,
+        lastSettledIdx: 2,
+        currentDir: -1,
+      }),
+    ).toBe(-1);
+
+    // Multi-spread momentum crossing forward vs backward.
+    expect(
+      resolveLandscapeTurnDirection({
+        turningIdx: 1,
+        underIdx: 2,
+        progress: 0.1,
+        prevTurnPage: 0,
+        lastSettledIdx: 0,
+        currentDir: 1,
+      }),
+    ).toBe(1);
+    expect(
+      resolveLandscapeTurnDirection({
+        turningIdx: 1,
+        underIdx: 2,
+        progress: 0.9,
+        prevTurnPage: 2,
+        lastSettledIdx: 2,
+        currentDir: -1,
+      }),
+    ).toBe(-1);
   });
 });

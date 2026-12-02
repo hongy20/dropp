@@ -68,12 +68,17 @@ The book shelf grid in `index.html` / `src/library.css` SHALL display 2 book slo
 
 ### Requirement: Wooden bookshelf cabinet backdrop and full-width thick wooden shelf boards
 
-The library page SHALL render a wooden bookshelf background and a thick wooden shelf board visually supporting the bottom of every row of books, spanning the full width of the shelf row even when the row contains fewer books than the row capacity, using CSS/inline SVG styling with zero external image dependencies.
+The library page SHALL render a wooden bookshelf background and full-width thick wooden shelf boards directly beneath compact book rows using CSS/inline SVG styling with zero external image dependencies. `.book-card__meta` SHALL overlay the bottom of `.book-card__cover` with a semi-transparent dark backdrop so nothing extends below the support board.
 
 #### Scenario: Full-width thick wooden board supports partial and full rows
 
 - **WHEN** the library renders one or more books in portrait or landscape orientation
-- **THEN** a thick wooden shelf board spans the full shelf row width beneath every row of books with books resting flush on the board and zero external image requests
+- **THEN** a thick wooden shelf board spans the full shelf row width directly beneath every row of book covers with zero metadata extending below the board and zero external image requests
+
+#### Scenario: Book metadata overlays the cover with a semi-transparent backdrop
+
+- **WHEN** a visitor views or hovers/focuses a book card on `index.html`
+- **THEN** `.book-card__meta` renders inside `.book-card__cover` with a legible semi-transparent dark backdrop, lifts seamlessly with the cover on `:hover`/`:focus-visible`, and sits cleanly inside compact shelf rows
 
 ### Requirement: Spotlight highlight effect for hovered and focused book selection
 
@@ -83,3 +88,12 @@ Hovering or keyboard-focusing a book card (`:hover` / `:focus-visible`) SHALL il
 
 - **WHEN** a visitor hovers over or focuses a book card with the keyboard
 - **THEN** a visible overhead spotlight illuminates that book card and its shelf surface while keeping the native link focusable and legible
+
+### Requirement: Auto-generated static SVG showcase book with embedded APNG
+
+The repository SHALL include a reproducible generator script producing a 4-page static SVG _The Daily Prophet_ showcase book (`daily-prophet`) under `public/books/daily-prophet/` from committed source keyframes (`scripts/assets/daily-prophet/*.png`) and registered in `src/books/catalog.ts`, featuring embedded animated PNG (`APNG`) cartoon moving photographs across its pages, servable statically with zero runtime dependencies.
+
+#### Scenario: Showcase book appears in catalog and renders generated SVG pages
+
+- **WHEN** the library and reader load the showcase book from `src/books/catalog.ts`
+- **THEN** all 4 generated SVG pages (including their embedded APNG moving photographs) load cleanly with zero 404s and can be regenerated deterministically by the generator script

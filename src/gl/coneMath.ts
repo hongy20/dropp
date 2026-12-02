@@ -745,6 +745,69 @@ export function smoothCurlControl(
   return Math.abs(target - next) <= safeEps ? target : next;
 }
 
+export type LandscapeTurnDirection = 1 | -1;
+
+export interface ResolveLandscapeTurnDirectionInput {
+  readonly turningIdx: number;
+  readonly underIdx: number;
+  readonly progress: number;
+  readonly prevTurnPage: number;
+  readonly lastSettledIdx: number;
+  readonly currentDir: LandscapeTurnDirection;
+}
+
+/**
+ * Resolves and locks the landscape double-page curl turn direction (`+1` forward right-to-left,
+ * `-1` backward left-to-right) so partial releases settle smoothly without flipping mid-air.
+ */
+export function resolveLandscapeTurnDirection(
+  input: ResolveLandscapeTurnDirectionInput,
+): LandscapeTurnDirection {
+  if (input.turningIdx === -1) {
+    return 1;
+  }
+  if (input.prevTurnPage === input.turningIdx) {
+    return input.currentDir;
+  }
+  if (input.prevTurnPage === -1) {
+    if (input.lastSettledIdx === input.underIdx && input.underIdx !== -1) {
+      return -1;
+    }
+    if (input.lastSettledIdx === input.turningIdx) {
+      return 1;
+    }
+    return input.progress > 0.5 ? -1 : 1;
+  }
+  return input.turningIdx < input.prevTurnPage ? -1 : 1;
+}
+
+/**
+ * X-mirrored CPU reference port for backward turns in landscape double-page curl mode,
+ * lifting from the outer-left edge (`[-W, 0]`) toward `+Z` and turning left-to-right.
+ */
+export function deformVertexLandscapeBackwardCurl(
+  px: number,
+  py: number,
+  theta: number,
+  Ay: number,
+  rho: number,
+  kappa: number,
+  conicContribution: number,
+  pageHeight = 1,
+): Vec3Tuple {
+  const [vx, vy, vz] = deformVertexCurl(
+    px,
+    py,
+    theta,
+    Ay,
+    rho,
+    kappa,
+    conicContribution,
+    pageHeight,
+  );
+  return [-vx, vy, vz];
+}
+
 /**
  * Smooth end-of-turn opacity fade for single-page Curl mode as `|p| -> 1`.
  */
