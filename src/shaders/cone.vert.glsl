@@ -14,6 +14,7 @@ uniform float u_cylKappa;
 uniform float u_pageWidth;
 uniform float u_pageHeight;
 uniform float u_vertical;
+uniform float u_flipX;
 uniform float u_zBias;
 uniform float u_isFlat;
 
@@ -84,7 +85,10 @@ vec3 curlDeform(vec2 p) {
   );
 
   if (vertical) {
-    return vec3(u_pageWidth - turned.y, u_pageHeight - turned.x, turned.z);
+    turned = vec3(u_pageWidth - turned.y, u_pageHeight - turned.x, turned.z);
+  }
+  if (u_flipX > 0.5) {
+    return vec3(-turned.x, turned.y, turned.z);
   }
   return turned;
 }

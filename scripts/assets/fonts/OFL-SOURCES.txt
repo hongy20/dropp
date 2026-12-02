@@ -1,0 +1,24 @@
+SIL Open Font License 1.1 (OFL-1.1) — Embedded Showcase Fonts for The Daily Prophet
+
+All fonts under `scripts/assets/fonts/` are licensed under the SIL Open Font License 1.1
+and downloaded as Latin-subset WOFF2 files from Google Fonts for offline, deterministic
+SVG embedding in `scripts/generate-showcase.ts`:
+
+1. UnifrakturMaguntia (Regular 400) — Masthead & boxed drop caps
+   - File: `unifraktur-maguntia-400.woff2`
+   - Designers: J. 'mach' Wust, Dieter Steffmann
+   - Source CSS: https://fonts.googleapis.com/css2?family=UnifrakturMaguntia&display=swap
+   - WOFF2 URL: https://fonts.gstatic.com/s/unifrakturmaguntia/v22/WWXPlieVYwiGNomYU-ciRLRvEmK7oaVemGZMFABK1Q.woff2
+
+2. Cinzel Decorative (Bold 700) — Carved display headlines, ribbons, and section titles
+   - File: `cinzel-decorative-700.woff2`
+   - Designer: Natanael Gama (Ndiscovered)
+   - Source CSS: https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@700&display=swap
+   - WOFF2 URL: https://fonts.gstatic.com/s/cinzeldecorative/v19/daaHSScvJGqLYhG8nNt8KPPswUAPniZoadlESTGplhXF.woff2
+
+3. IM Fell English (Regular 400 & Italic 400) — Antique letterpress body copy, bylines, and captions
+   - Files: `im-fell-english-400.woff2`, `im-fell-english-400-italic.woff2`
+   - Designer: Igino Marini (after John Fell's 17th-century Oxford types)
+   - Source CSS: https://fonts.googleapis.com/css2?family=IM+Fell+English:ital,wght@0,400;1,400&display=swap
+   - WOFF2 Regular URL: https://fonts.gstatic.com/s/imfellenglish/v14/Ktk1ALSLW8zDe0rthJysWrnLsAzHEKOYd4xI5g.woff2
+   - WOFF2 Italic URL: https://fonts.gstatic.com/s/imfellenglish/v14/Ktk3ALSLW8zDe0rthJysWrnLsAzHFZOafYtq5Mzh.woff2

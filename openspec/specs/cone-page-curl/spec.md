@@ -166,7 +166,7 @@ When `curl` mode is active in vertical portrait layout, the vertex shader and CP
 
 ### Requirement: Double-sided paired textures in landscape spread curl mode
 
-When `curl` mode is active in `@media (orientation: landscape)`, the turning leaf SHALL curl across the central spine (`x = 0`) with the outgoing right page texture on its front face and the paired incoming left page texture (horizontally mirrored in UV space so text reads left-to-right once landed) on its back face (`!gl_FrontFacing`), while the stationary left and revealed right pages render flat underneath. Portrait single-page `curl` mode SHALL continue to render warm blank paper on the back face.
+In landscape `curl` mode, forward turns SHALL curl right-to-left across the spine (`p in [0, 1)`) with the outgoing right page on front and incoming left page on back (`!gl_FrontFacing`). Backward turns in landscape double-page mode ONLY SHALL mirror the curl across the spine (`x = 0`) using `q = 1 - p`, lifting the outer-left edge toward `+Z` with locked direction. Portrait `curl` SHALL keep its unmirrored curl and warm blank-paper back face.
 
 #### Scenario: Flipping forward from Page 1 shows Page 2 on the curled back face and Page 3 revealed on the right
 
@@ -180,10 +180,15 @@ When `curl` mode is active in `@media (orientation: landscape)`, the turning lea
 
 #### Scenario: Flipping backward curls the left page back across the spine with its paired odd page on the reverse face
 
-- **WHEN** the user flips backward from spread `(2k+2, 2k+3)` to `(2k, 2k+1)` in landscape `curl` mode
-- **THEN** the turning leaf rotates back from left to right with page `2k+1` on the front and page `2k+2` on the back face
+- **WHEN** the user swipes backward from spread `(2k+2, 2k+3)` to `(2k, 2k+1)` in landscape `curl` mode
+- **THEN** the turning leaf lifts from the outer-left edge toward `+Z` using the X-mirrored curl (`q = 1 - p`) and turns left-to-right onto the right half, showing page `2k+2` initially facing the camera and page `2k+1` on the revealed underside without direction snaps on partial release
+
+#### Scenario: Mirrored backward curl CPU reference satisfies isometry and endpoint identities
+
+- **WHEN** the unit test suite evaluates the mirrored landscape backward curl reference across `q in [0, 1]` and `conicContribution in [-1, 1]`
+- **THEN** all deformed vertices are finite, `q = 0` rests flat on `[-pageWidth, 0]`, mid-turn lifts into `z > 0`, `q = 1` lands flat on `[0, pageWidth]`, and isometric distance/arc-length invariants hold within floating-point tolerance
 
 #### Scenario: Portrait single-page curl retains warm blank-paper back face
 
-- **WHEN** the user turns a page in portrait `curl` mode
-- **THEN** the reverse side of the curled page renders the warm blank-paper tone without a paired back-page texture
+- **WHEN** the user turns forward or backward in portrait single-page `curl` mode
+- **THEN** the turning page keeps its existing unmirrored curl trajectory (`u_flipX = 0`, never applying the landscape double-page X-mirrored backward curl) and renders the warm blank-paper tone on its reverse face without a paired back-page texture

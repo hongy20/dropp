@@ -64,3 +64,12 @@ When zoomed or panned (`scale > 1`), the WebGL2 renderer SHALL apply the zoom an
 
 - **WHEN** a page is zoomed and panned (`scale > 1`) in `reader.html`
 - **THEN** the rendered WebGL page re-rasterizes at crisp scaled resolution around the zoomed focal region cleanly and clickable badges or SVG links remain aligned with their visual positions
+
+### Requirement: Live animated media updates inside HTML-in-Canvas page textures
+
+When an active visible page contains animated embedded media (such as an APNG inside inline `<svg>`), the WebGL2 HTML-in-Canvas renderer SHALL reflect animation frames smoothly in the displayed page texture (including during 3D curl) while remaining idle with zero unnecessary paints on static pages.
+
+#### Scenario: Embedded APNG animates on the active page without waking static pages
+
+- **WHEN** a visitor views or curls a showcase page containing an embedded APNG in Chrome 157+
+- **THEN** the APNG animation plays smoothly in the WebGL texture while static pages continue incurring zero idle paint uploads

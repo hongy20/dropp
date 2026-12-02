@@ -4,6 +4,7 @@ import { detectHtmlInCanvas, showUnsupportedMessage } from "./gl/featureDetect";
 import { createMotionLightingController } from "./gl/motionLighting";
 import { DEFAULT_LIGHT_POS, initBookRenderer } from "./gl/renderer";
 import { buildSpreadPairs } from "./gl/spreadLayout";
+import { createPageIndicatorController } from "./pageIndicator";
 import { readSettings } from "./settingsStore";
 import { mountInlineSvgs } from "./svgLoader";
 
@@ -85,13 +86,7 @@ function createPageSection(
   slotEl.className = "page__svg-slot";
   slotEl.dataset.svg = svgPath;
 
-  const badge = document.createElement("button");
-  badge.type = "button";
-  badge.className = "page__badge";
-  badge.setAttribute("aria-label", `Bookmark page ${pageNumber}`);
-  badge.textContent = `Page ${pageNumber} / ${totalPages}`;
-
-  content.append(slotEl, badge);
+  content.append(slotEl);
   frame.append(content);
   section.append(frame);
   return section;
@@ -172,7 +167,42 @@ if (!manifest) {
         disableMotionButton();
         showUnsupportedMessage(result.missing);
       } else {
-        const renderer = initBookRenderer(result.canvas, result.gl, book, pages);
+        const indicatorEl = document.getElementById("page-indicator");
+        const pageIndicator = indicatorEl
+          ? createPageIndicatorController({
+              element: indicatorEl,
+              totalPages: manifest.pageCount,
+            })
+          : null;
+        pageIndicator?.updatePages([1]);
+
+        const renderer = initBookRenderer(result.canvas, result.gl, book, pages, {
+          onActivePagesChange: (activePages) => {
+            pageIndicator?.updatePages(activePages);
+          },
+        });
+
+        if (pageIndicator) {
+          const onWake = (): void => {
+            pageIndicator.reveal();
+          };
+          window.addEventListener("pointerdown", onWake, { passive: true });
+          window.addEventListener("wheel", onWake, { passive: true });
+          window.addEventListener("keydown", onWake, { passive: true });
+          book.addEventListener("scroll", onWake, { passive: true });
+          window.addEventListener(
+            "pagehide",
+            () => {
+              window.removeEventListener("pointerdown", onWake);
+              window.removeEventListener("wheel", onWake);
+              window.removeEventListener("keydown", onWake);
+              book.removeEventListener("scroll", onWake);
+              pageIndicator.dispose();
+            },
+            { once: true },
+          );
+        }
+
         const motionButton = document.getElementById("controls-motion-light");
         if (motionButton instanceof HTMLButtonElement) {
           const motionLighting = createMotionLightingController({

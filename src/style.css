@@ -379,38 +379,37 @@ body[data-layout="vertical"] .book.book--zoomed {
   cursor: pointer;
 }
 
-.page__badge {
-  position: absolute;
+.page-indicator {
+  position: fixed;
   left: 50%;
-  bottom: 12px;
+  bottom: 16px;
   transform: translateX(-50%);
-  padding: 6px 12px;
-  border: 1px solid rgba(26, 25, 23, 0.16);
+  z-index: 10;
+  pointer-events: none;
+  padding: 6px 14px;
+  border: 1px solid rgba(253, 251, 247, 0.14);
   border-radius: 999px;
-  background: rgba(253, 251, 247, 0.88);
-  color: #2c2a27;
+  background: rgba(26, 25, 23, 0.82);
+  color: #f6f3ec;
+  backdrop-filter: blur(10px);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
   font:
     600 12px/1 system-ui,
     -apple-system,
     sans-serif;
   letter-spacing: 0.02em;
-  cursor: pointer;
-  backdrop-filter: blur(6px);
-  transition:
-    background-color 160ms ease,
-    color 160ms ease,
-    transform 160ms ease,
-    box-shadow 160ms ease;
+  white-space: nowrap;
+  opacity: 1;
 }
 
-.page__badge:hover,
-.page__badge:focus-visible {
-  background: #c84b31;
-  border-color: #c84b31;
-  color: #ffffff;
-  transform: translateX(-50%) translateY(-1px) scale(1.04);
-  box-shadow: 0 4px 12px rgba(200, 75, 49, 0.35);
-  outline: none;
+@media (prefers-reduced-motion: no-preference) {
+  .page-indicator {
+    transition: opacity 300ms ease;
+  }
+}
+
+.page-indicator--idle {
+  opacity: 0;
 }
 
 .stage {

@@ -134,9 +134,8 @@ body {
   --shelf-cols: 3;
   --shelf-gap: clamp(16px, 3.5vw, 44px);
   --shelf-pad-x: clamp(16px, 4.5vw, 64px);
-  --shelf-board-h: 34px;
-  --meta-h: 64px;
-  --shelf-row-gap: clamp(32px, 4vw, 48px);
+  --shelf-board-h: 26px;
+  --shelf-row-gap: clamp(20px, 3vw, 32px);
   max-width: 1200px;
   margin: 0 auto;
   list-style: none;
@@ -145,7 +144,7 @@ body {
   column-gap: var(--shelf-gap);
   row-gap: var(--shelf-row-gap);
   align-items: stretch;
-  padding: clamp(28px, 4vw, 48px) var(--shelf-pad-x) clamp(32px, 4vw, 56px);
+  padding: clamp(20px, 3vw, 34px) var(--shelf-pad-x) clamp(24px, 3.5vw, 40px);
 }
 
 @media (orientation: landscape) {
@@ -173,7 +172,7 @@ body {
   position: absolute;
   left: calc(-1 * var(--shelf-pad-x) - 100vw);
   right: auto;
-  bottom: calc(var(--meta-h) + 8px);
+  bottom: 0;
   width: 300vw;
   height: var(--shelf-board-h);
   z-index: 0;
@@ -185,11 +184,11 @@ body {
       180deg,
       #b57e34 0%,
       #d6a75c 2px,
-      #eed092 11px,
-      #faecc7 13px,
-      #cfa054 15px,
-      #b68136 25px,
-      #8f5c1e 32px,
+      #eed092 8px,
+      #faecc7 10px,
+      #cfa054 12px,
+      #b68136 20px,
+      #8f5c1e 24px,
       #5a340f 100%
     );
   border-top: 1px solid rgba(98, 54, 16, 0.55);
@@ -218,9 +217,10 @@ body {
   display: flex;
   flex-direction: column;
   width: 100%;
-  max-width: 220px;
+  max-width: 180px;
   height: 100%;
   margin-inline: auto;
+  padding-bottom: calc(var(--shelf-board-h) - 6px);
   color: inherit;
   text-decoration: none;
   border-radius: 6px;
@@ -230,7 +230,7 @@ body {
 .book-card::before {
   content: "";
   position: absolute;
-  inset: -28px -18px calc(var(--meta-h) + var(--shelf-board-h) - 16px);
+  inset: -24px -16px calc(var(--shelf-board-h) - 14px);
   z-index: -1;
   border-radius: 14px;
   pointer-events: none;
@@ -252,7 +252,7 @@ body {
   position: absolute;
   left: -10%;
   right: -10%;
-  bottom: calc(var(--meta-h) + var(--shelf-board-h) - 10px);
+  bottom: calc(var(--shelf-board-h) - 10px);
   height: 18px;
   z-index: -1;
   pointer-events: none;
@@ -313,6 +313,7 @@ body {
 }
 
 .book-card__cover {
+  position: relative;
   aspect-ratio: var(--book-aspect, 2115 / 2990);
   width: 100%;
   margin-top: auto;
@@ -334,17 +335,21 @@ body {
 }
 
 .book-card__meta {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  justify-content: flex-end;
   gap: 2px;
-  height: var(--meta-h);
-  margin-top: calc(var(--shelf-board-h) - 2px);
-  padding: 6px 10px;
-  border-radius: 6px;
-  background: rgba(34, 18, 6, 0.84);
-  border: 1px solid rgba(250, 224, 170, 0.28);
-  box-shadow: 0 3px 8px rgba(28, 12, 2, 0.48);
+  padding: 18px 10px 8px;
+  background: linear-gradient(
+    180deg,
+    rgba(22, 12, 4, 0) 0%,
+    rgba(22, 12, 4, 0.74) 32%,
+    rgba(18, 9, 3, 0.88) 100%
+  );
+  backdrop-filter: blur(3px);
   text-align: center;
 }
 

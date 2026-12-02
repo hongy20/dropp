@@ -10,7 +10,8 @@
     "test": "vitest run",
     "lint": "oxlint",
     "format": "oxfmt",
-    "format:check": "oxfmt --check"
+    "format:check": "oxfmt --check",
+    "generate:showcase": "node scripts/generate-showcase.ts"
   },
   "devDependencies": {
     "oxfmt": "^0.80.0",

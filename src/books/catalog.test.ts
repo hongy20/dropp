@@ -3,8 +3,8 @@ import { resolveSvgUrl } from "../svgLoader";
 import { BOOKS, getBookPagePaths, resolveBook } from "./catalog";
 
 describe("BOOKS catalog", () => {
-  it("contains the default Málaga brochure manifest", () => {
-    expect(BOOKS.length).toBeGreaterThanOrEqual(1);
+  it("contains the default Málaga brochure and The Daily Prophet showcase book", () => {
+    expect(BOOKS.length).toBeGreaterThanOrEqual(2);
     expect(BOOKS[0]).toEqual({
       id: "malaga",
       title: "Málaga",
@@ -14,13 +14,22 @@ describe("BOOKS catalog", () => {
       basePath: "books/malaga",
       coverPath: "books/malaga/page_1.svg",
     });
+    expect(BOOKS[1]).toEqual({
+      id: "daily-prophet",
+      title: "The Daily Prophet",
+      subtitle: "The Wizard World’s Beguiling Broadsheet",
+      pageCount: 4,
+      aspectRatio: "1000 / 1414",
+      basePath: "books/daily-prophet",
+      coverPath: "books/daily-prophet/page_1.svg",
+    });
   });
 });
 
 describe("resolveBook", () => {
   it("resolves a known book by ID", () => {
-    const book = resolveBook("malaga");
-    expect(book).toEqual(BOOKS[0]);
+    expect(resolveBook("malaga")).toEqual(BOOKS[0]);
+    expect(resolveBook("daily-prophet")).toEqual(BOOKS[1]);
   });
 
   it("defaults to the first catalog entry when ID is omitted or empty", () => {
@@ -43,6 +52,17 @@ describe("getBookPagePaths", () => {
     expect(paths).toHaveLength(18);
     expect(paths[0]).toBe("books/malaga/page_1.svg");
     expect(paths[17]).toBe("books/malaga/page_18.svg");
+  });
+
+  it("builds 1..N relative SVG paths for The Daily Prophet", () => {
+    const prophet = resolveBook("daily-prophet");
+    expect(prophet).toBeDefined();
+    expect(getBookPagePaths(prophet!)).toEqual([
+      "books/daily-prophet/page_1.svg",
+      "books/daily-prophet/page_2.svg",
+      "books/daily-prophet/page_3.svg",
+      "books/daily-prophet/page_4.svg",
+    ]);
   });
 
   it("normalizes leading and trailing slashes and handles zero pages", () => {

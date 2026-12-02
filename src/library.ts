@@ -19,7 +19,6 @@ function createBookCard(book: BookManifest): HTMLLIElement {
   img.src = resolveSvgUrl(book.coverPath);
   img.alt = `${book.title} cover`;
   img.decoding = "async";
-  cover.append(img);
 
   const meta = document.createElement("div");
   meta.className = "book-card__meta";
@@ -41,7 +40,8 @@ function createBookCard(book: BookManifest): HTMLLIElement {
   pages.textContent = `${book.pageCount} ${book.pageCount === 1 ? "page" : "pages"}`;
   meta.append(pages);
 
-  link.append(cover, meta);
+  cover.append(img, meta);
+  link.append(cover);
   item.append(link);
   return item;
 }
