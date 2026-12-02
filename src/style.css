@@ -166,6 +166,7 @@ body {
   overflow-y: hidden;
   scroll-snap-type: x mandatory;
   overscroll-behavior: none;
+  touch-action: pan-x;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
 }
@@ -228,6 +229,7 @@ body[data-mode="stack"] .page:not(:first-child) .page__frame {
     overflow-x: hidden;
     overflow-y: auto;
     scroll-snap-type: y mandatory;
+    touch-action: pan-y;
   }
 
   body[data-layout="vertical"] .page {
@@ -238,6 +240,12 @@ body[data-mode="stack"] .page:not(:first-child) .page__frame {
   body[data-layout="vertical"][data-mode="stack"] .page:not(:first-child) .page__frame {
     animation-name: stack-pin-y, stack-reveal;
   }
+}
+
+.book.book--zoomed,
+body[data-layout="vertical"] .book.book--zoomed {
+  overflow: hidden;
+  touch-action: none;
 }
 
 .page__frame {

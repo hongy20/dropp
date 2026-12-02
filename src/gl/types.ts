@@ -22,6 +22,16 @@ export interface DrawableCanvasElement extends HTMLCanvasElement {
   requestPaint?: () => void;
 }
 
+/** Optional source crop and destination texture dimensions for `texElementSubImage2D`. */
+export interface WebGLCopyElementImageConfig {
+  readonly sx?: number;
+  readonly sy?: number;
+  readonly swidth?: number;
+  readonly sheight?: number;
+  readonly width?: number;
+  readonly height?: number;
+}
+
 /** WebGL2 context extended with `texElementSubImage2D` from HTML-in-Canvas. */
 export interface HtmlInCanvasWebGL2Context extends WebGL2RenderingContext {
   texElementSubImage2D(
@@ -30,5 +40,6 @@ export interface HtmlInCanvasWebGL2Context extends WebGL2RenderingContext {
     xoffset: GLint,
     yoffset: GLint,
     element: Element,
+    config?: WebGLCopyElementImageConfig,
   ): void;
 }

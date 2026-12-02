@@ -32,13 +32,21 @@ Start with [`openspec/`](openspec/) (`openspec/changes/` for proposed changes an
 ## Non-negotiable constraints
 
 - **No JS physics.** Never use animation libraries (GSAP, Framer Motion, spring libs),
-  never add `touchstart`/`touchmove`/`pointermove`/`wheel` listeners for navigation,
-  never move DOM elements with JS. Navigation = `scroll-snap-type` only. Passive,
-  read-only Pointer Events (`pointerdown`, `pointermove`, `pointerup`, `pointercancel`,
-  with passive `touch*` fallback during native scroll and passive `wheel`/`keydown` reset)
-  may inspect pointer coordinates strictly to compute `conicContribution` in `[-1, 1]` and
-  `cornerBend` in `[0, 1]` for curl mode, without ever calling `preventDefault()` or writing
-  scroll offsets, transforms, or animation physics.
+  never add `touchstart`/`touchmove`/`pointermove`/`wheel` listeners for page-turn
+  navigation, never move DOM elements with JS. At `scale === 1`, navigation =
+  `scroll-snap-type` only. Passive, read-only Pointer Events (`pointerdown`,
+  `pointermove`, `pointerup`, `pointercancel`, with passive `touch*` fallback during
+  native scroll and passive `wheel`/`keydown` reset) may inspect pointer coordinates
+  strictly to compute `conicContribution` in `[-1, 1]` and `cornerBend` in `[0, 1]`
+  for curl mode, without ever calling `preventDefault()` or writing scroll offsets,
+  transforms, or animation physics. **Scoped zoom/pan exception**: on `reader.html`,
+  Pointer Events (2-finger pinch, single-pointer pan while `scale > 1`, and double-tap
+  toggle), scoped Touch Events (`touchstart`/`touchmove` calling `preventDefault()`
+  strictly when `event.touches.length >= 2` or during an active pinch session alongside
+  `touch-action: pan-x`/`pan-y`), and a non-passive `wheel` listener that calls
+  `preventDefault()` strictly when `event.ctrlKey` is true MAY manage WebGL zoom
+  (`[1, 4]`), bounded pan, and `.book--zoomed` scroll-lock, without mutating DOM
+  positions or driving page turns.
 - **JS reads CSS `--progress`, nothing else, for animation state.** CSS Scroll-Driven Animations (`view(inline)`) are the single source of truth for per-page `--progress`. JS reads `--progress` (e.g. via `computedStyleMap()` / `getComputedStyle()`) solely to convert it into shader uniforms. It never writes scroll position or styles to animate.
 - **No DOM-to-image polyfills.** Never use `html2canvas`, `dom-to-image`, or SVG
   `foreignObject` rasterisation. Use `<canvas content="drawable">` + `texElementSubImage2D`.

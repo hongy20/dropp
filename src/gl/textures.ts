@@ -1,16 +1,53 @@
 import type { DrawableCanvasElement, HtmlInCanvasWebGL2Context } from "./types";
 
+export const MAX_ZOOM_TEXTURE_DIM = 4096;
+
+export interface ZoomRasterTarget {
+  readonly element: HTMLElement | null;
+  readonly scale: number;
+}
+
 interface PageTextureEntry {
   texture: WebGLTexture;
   width: number;
   height: number;
+  zoomScale: number;
   uploaded: boolean;
 }
 
 export interface PageTextureManager {
-  syncOnPaint(changedElements: ReadonlyArray<Element> | undefined, checkResize: boolean): number;
+  syncOnPaint(
+    changedElements: ReadonlyArray<Element> | undefined,
+    checkResize: boolean,
+    zoomTarget?: ZoomRasterTarget,
+  ): number;
   getTexture(el: HTMLElement): WebGLTexture | null;
   dispose(): void;
+}
+
+/**
+ * Computes scaled texture dimensions for a zoomed page while capping the longest edge
+ * at `maxDim` and preserving exact aspect ratio.
+ */
+export function computeZoomedTextureSize(
+  defaultWidth: number,
+  defaultHeight: number,
+  zoomScale: number,
+  maxDim = MAX_ZOOM_TEXTURE_DIM,
+): { readonly width: number; readonly height: number } {
+  const safeMax = Number.isFinite(maxDim) && maxDim > 0 ? Math.floor(maxDim) : MAX_ZOOM_TEXTURE_DIM;
+  const baseW = Math.min(safeMax, Math.max(1, Math.ceil(defaultWidth)));
+  const baseH = Math.min(safeMax, Math.max(1, Math.ceil(defaultHeight)));
+  if (!Number.isFinite(zoomScale) || zoomScale <= 1) {
+    return { width: baseW, height: baseH };
+  }
+  const rawW = baseW * zoomScale;
+  const rawH = baseH * zoomScale;
+  const clampRatio = Math.min(1, safeMax / Math.max(rawW, rawH));
+  return {
+    width: Math.max(1, Math.round(rawW * clampRatio)),
+    height: Math.max(1, Math.round(rawH * clampRatio)),
+  };
 }
 
 /**
@@ -22,6 +59,8 @@ export function createPageTextureManager(
   pages: ReadonlyArray<HTMLElement>,
 ): PageTextureManager {
   const entries = new Map<HTMLElement, PageTextureEntry>();
+  const glMaxTexSize = Number(gl.getParameter(gl.MAX_TEXTURE_SIZE)) || MAX_ZOOM_TEXTURE_DIM;
+  const maxZoomDim = Math.min(glMaxTexSize, MAX_ZOOM_TEXTURE_DIM);
 
   function createConfiguredTexture(): WebGLTexture {
     const texture = gl.createTexture();
@@ -37,7 +76,7 @@ export function createPageTextureManager(
   }
 
   return {
-    syncOnPaint(changedElements, checkResize) {
+    syncOnPaint(changedElements, checkResize, zoomTarget) {
       const changedSet = new Set(changedElements ?? []);
       let pixelStoreConfigured = false;
       let uploadedCount = 0;
@@ -45,19 +84,31 @@ export function createPageTextureManager(
       for (const el of pages) {
         let entry = entries.get(el);
         const isChanged = changedSet.has(el);
-        const needsCheck = !entry?.uploaded || isChanged || checkResize;
+        const desiredScale =
+          zoomTarget && zoomTarget.element === el && zoomTarget.scale > 1 ? zoomTarget.scale : 1;
+        const zoomScaleChanged =
+          entry !== undefined && Math.abs(entry.zoomScale - desiredScale) > 0.05;
+        const needsCheck = !entry?.uploaded || isChanged || checkResize || zoomScaleChanged;
         if (!needsCheck) {
           continue;
         }
 
         const size = canvas.getElementImageDefaultSize(el);
-        const width = Math.ceil(size.width);
-        const height = Math.ceil(size.height);
-        if (width <= 0 || height <= 0) {
+        const defaultW = Math.ceil(size.width);
+        const defaultH = Math.ceil(size.height);
+        if (defaultW <= 0 || defaultH <= 0) {
           continue;
         }
 
+        const { width, height } = computeZoomedTextureSize(
+          defaultW,
+          defaultH,
+          desiredScale,
+          maxZoomDim,
+        );
+
         if (entry?.uploaded && !isChanged && entry.width === width && entry.height === height) {
+          entry.zoomScale = desiredScale;
           continue;
         }
 
@@ -73,6 +124,7 @@ export function createPageTextureManager(
             texture: createConfiguredTexture(),
             width: 0,
             height: 0,
+            zoomScale: 1,
             uploaded: false,
           };
           entries.set(el, entry);
@@ -96,7 +148,12 @@ export function createPageTextureManager(
           entry.height = height;
         }
 
-        gl.texElementSubImage2D(gl.TEXTURE_2D, 0, 0, 0, el);
+        if (width !== defaultW || height !== defaultH) {
+          gl.texElementSubImage2D(gl.TEXTURE_2D, 0, 0, 0, el, { width, height });
+        } else {
+          gl.texElementSubImage2D(gl.TEXTURE_2D, 0, 0, 0, el);
+        }
+        entry.zoomScale = desiredScale;
         entry.uploaded = true;
         uploadedCount += 1;
       }

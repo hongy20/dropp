@@ -1,6 +1,11 @@
 import coneVertSource from "../shaders/cone.vert.glsl?raw";
 import pageFragSource from "../shaders/page.frag.glsl?raw";
-import { createPageModelMatrix, createPerspectiveViewMatrix, multiplyMat4 } from "./camera";
+import {
+  createPageModelMatrix,
+  createPerspectiveViewMatrix,
+  createZoomPanMatrix,
+  multiplyMat4,
+} from "./camera";
 import {
   CURL_SMOOTHING_TAU_MS,
   type ConeParams,
@@ -17,6 +22,19 @@ import { createGeometrySync } from "./geometrySync";
 import { createFlatQuadMesh, createPlaneMesh } from "./planeGeometry";
 import { createPageTextureManager } from "./textures";
 import type { CanvasPaintEvent, DrawableCanvasElement, HtmlInCanvasWebGL2Context } from "./types";
+import {
+  IDENTITY_ZOOM_PAN,
+  type ZoomBounds,
+  type ZoomPanState,
+  applyWheelZoom,
+  clampZoomPan,
+  isZoomed,
+  panBy,
+  snapZoomOnRelease,
+  toggleDoubleTapZoom,
+  zoomAtPoint,
+  zoomPanEquals,
+} from "./zoomPan";
 
 export type Vec3 = readonly [number, number, number];
 
@@ -40,6 +58,11 @@ const LIGHT_CHANGE_EPS = 1e-5;
 const CONIC_CHANGE_EPS = 1e-5;
 const PENDING_CONIC_TTL_MS = 300;
 const NOMINAL_FRAME_MS = 1000 / 60;
+const DOUBLE_TAP_MAX_DELAY_MS = 300;
+const DOUBLE_TAP_MAX_DIST_PX = 28;
+const PAN_CLICK_SUPPRESS_PX = 8;
+const WHEEL_SNAP_DELAY_MS = 160;
+const ZOOM_RASTER_DEBOUNCE_MS = 120;
 
 function compileShader(gl: WebGL2RenderingContext, type: GLenum, source: string): WebGLShader {
   const shader = gl.createShader(type);
@@ -179,6 +202,26 @@ export function initBookRenderer(
   let textureDirty = true;
   let resizeDirty = true;
   let lightDirty = true;
+  let zoomDirty = false;
+  let zoomPan: ZoomPanState = IDENTITY_ZOOM_PAN;
+  let activeVisiblePageEl: HTMLElement | null = pageEntries[0]?.content ?? null;
+  let touchPinchSessionActive = false;
+  let zoomRasterTimer: number | null = null;
+  const activePointers = new Map<number, { x: number; y: number; pointerType: string }>();
+  let pinchPrevDistance = 0;
+  let pinchPrevMidX = 0;
+  let pinchPrevMidY = 0;
+  let panLastX = 0;
+  let panLastY = 0;
+  let panMovedDistance = 0;
+  let wasPinchGesture = false;
+  let suppressNextClick = false;
+  let suppressClickTimer: number | null = null;
+  let lastTapTime = 0;
+  let lastTapX = 0;
+  let lastTapY = 0;
+  let lastTapPointerType = "";
+  let wheelSnapTimer: number | null = null;
   let lastMode: ReaderMode | null = null;
   let lastIsVertical: boolean | null = null;
   let lastLayoutSignature = "";
@@ -195,6 +238,7 @@ export function initBookRenderer(
   const pageCssWidths = new Float64Array(pageEntries.length);
   const pageCssHeights = new Float64Array(pageEntries.length);
   const mvpScratch = new Float32Array(16);
+  const vpZoomScratch = new Float32Array(16);
 
   function refreshLayoutMetrics(): void {
     cachedCanvasRect = canvas.getBoundingClientRect();
@@ -220,6 +264,57 @@ export function initBookRenderer(
       cachedCenteredRect = new DOMRect(0, 0, 0, 0);
     }
     layoutCacheDirty = false;
+  }
+
+  function getZoomBounds(): ZoomBounds {
+    if (
+      layoutCacheDirty ||
+      cachedCanvasRect.width <= 0 ||
+      cachedCanvasRect.height <= 0 ||
+      (pageEntries.length > 0 && (cachedSampleRect.width <= 0 || cachedSampleRect.height <= 0))
+    ) {
+      refreshLayoutMetrics();
+    }
+    return {
+      viewportWidth: cachedCanvasRect.width,
+      viewportHeight: cachedCanvasRect.height,
+      contentWidth: cachedSampleRect.width > 0 ? cachedSampleRect.width : cachedCanvasRect.width,
+      contentHeight:
+        cachedSampleRect.height > 0 ? cachedSampleRect.height : cachedCanvasRect.height,
+    };
+  }
+
+  function syncBookZoomClass(): void {
+    book.classList.toggle(
+      "book--zoomed",
+      isZoomed(zoomPan) || touchPinchSessionActive || activePointers.size >= 2,
+    );
+  }
+
+  function scheduleZoomTextureRefresh(immediate = false): void {
+    if (zoomRasterTimer !== null) {
+      window.clearTimeout(zoomRasterTimer);
+      zoomRasterTimer = null;
+    }
+    if (immediate) {
+      canvas.requestPaint?.();
+      return;
+    }
+    zoomRasterTimer = window.setTimeout(() => {
+      zoomRasterTimer = null;
+      canvas.requestPaint?.();
+    }, ZOOM_RASTER_DEBOUNCE_MS);
+  }
+
+  function setZoomPan(next: ZoomPanState): void {
+    if (!zoomPanEquals(zoomPan, next)) {
+      zoomPan = next;
+      zoomDirty = true;
+      syncBookZoomClass();
+      scheduleRender();
+      return;
+    }
+    syncBookZoomClass();
   }
 
   function drawFlatPageMesh(
@@ -272,7 +367,7 @@ export function initBookRenderer(
       return false;
     }
     layoutCacheDirty = true;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
     const targetW = Math.max(1, Math.round(rect.width * dpr));
     const targetH = Math.max(1, Math.round(rect.height * dpr));
     if (canvas.width === targetW && canvas.height === targetH) {
@@ -307,6 +402,15 @@ export function initBookRenderer(
       (pageEntries.length > 0 && (cachedSampleRect.width <= 0 || cachedSampleRect.height <= 0))
     ) {
       refreshLayoutMetrics();
+    }
+
+    if (isZoomed(zoomPan)) {
+      const clampedZoom = clampZoomPan(zoomPan, getZoomBounds());
+      if (!zoomPanEquals(zoomPan, clampedZoom)) {
+        zoomPan = clampedZoom;
+        zoomDirty = true;
+        syncBookZoomClass();
+      }
     }
 
     const canvasRect = cachedCanvasRect;
@@ -476,6 +580,7 @@ export function initBookRenderer(
       textureDirty ||
       resizeDirty ||
       lightDirty ||
+      zoomDirty ||
       modeChanged ||
       progressChanged ||
       conicChanged ||
@@ -500,6 +605,7 @@ export function initBookRenderer(
     textureDirty = false;
     resizeDirty = false;
     lightDirty = false;
+    zoomDirty = false;
     lastMode = mode;
     lastIsVertical = isVertical;
     lastConicContribution = activeConicContribution;
@@ -533,7 +639,19 @@ export function initBookRenderer(
     gl.uniform1f(uVertical, isVertical ? 1 : 0);
     gl.uniform3f(uLightPos, lightPos[0], lightPos[1], lightPos[2]);
 
-    const vpMatrix = createPerspectiveViewMatrix(canvasRect.width, canvasRect.height);
+    const baseVpMatrix = createPerspectiveViewMatrix(canvasRect.width, canvasRect.height);
+    let vpMatrix = baseVpMatrix;
+    if (isZoomed(zoomPan)) {
+      const zoomMatrix = createZoomPanMatrix(
+        canvasRect.width,
+        canvasRect.height,
+        zoomPan.scale,
+        zoomPan.panX,
+        zoomPan.panY,
+      );
+      multiplyMat4(zoomMatrix, baseVpMatrix, vpZoomScratch);
+      vpMatrix = vpZoomScratch;
+    }
 
     if (mode === "curl" && centeredRect) {
       const activeIdx =
@@ -542,6 +660,9 @@ export function initBookRenderer(
           : turningIdx !== -1 && (underIdx === -1 || progressScratch[turningIdx] < 0.5)
             ? turningIdx
             : underIdx;
+      if (activeIdx !== -1) {
+        activeVisiblePageEl = pageEntries[activeIdx].content;
+      }
 
       for (let i = 0; i < pageEntries.length; i += 1) {
         const { content } = pageEntries[i];
@@ -552,6 +673,7 @@ export function initBookRenderer(
             canvasRect,
             pageCssWidths[i],
             pageCssHeights[i],
+            zoomPan,
           );
         } else {
           geometrySync.hideElement(content);
@@ -566,7 +688,12 @@ export function initBookRenderer(
       );
       multiplyMat4(vpMatrix, centeredModel, mvpScratch);
 
-      if (turningIdx !== -1 || underIdx !== -1) {
+      if ((isZoomed(zoomPan) || touchPinchSessionActive) && activeIdx !== -1) {
+        const activeTex = textureManager.getTexture(pageEntries[activeIdx].content);
+        if (activeTex) {
+          drawFlatPageMesh(mvpScratch, centeredModel, activeTex, 1, 0);
+        }
+      } else if (turningIdx !== -1 || underIdx !== -1) {
         const baseIdx = underIdx !== -1 ? underIdx : settledIdx;
         if (baseIdx !== -1) {
           const baseTex = textureManager.getTexture(pageEntries[baseIdx].content);
@@ -606,6 +733,19 @@ export function initBookRenderer(
         }
       }
     } else {
+      let closestEntry: HTMLElement | null = null;
+      let minAbsProgress = Number.POSITIVE_INFINITY;
+      for (const entry of flatVisiblePages) {
+        const absP = Math.abs(progressScratch[entry.index]);
+        if (absP < minAbsProgress) {
+          minAbsProgress = absP;
+          closestEntry = entry.content;
+        }
+      }
+      if (closestEntry) {
+        activeVisiblePageEl = closestEntry;
+      }
+
       const visibleSet = new Set(flatVisiblePages.map((entry) => entry.index));
       for (let i = 0; i < pageEntries.length; i += 1) {
         if (!visibleSet.has(i)) {
@@ -620,6 +760,7 @@ export function initBookRenderer(
           canvasRect,
           pageCssWidths[index],
           pageCssHeights[index],
+          zoomPan,
         );
       }
 
@@ -651,6 +792,10 @@ export function initBookRenderer(
     const uploaded = textureManager.syncOnPaint(
       paintEvent.changedElements,
       needsResizeTextureCheck,
+      {
+        element: isZoomed(zoomPan) ? activeVisiblePageEl : null,
+        scale: zoomPan.scale,
+      },
     );
     needsResizeTextureCheck = false;
     if (uploaded > 0) {
@@ -772,10 +917,98 @@ export function initBookRenderer(
     }
   }
 
+  function isInteractiveTarget(target: EventTarget | null): boolean {
+    return target instanceof Element && target.closest("a, button") !== null;
+  }
+
+  function tryHandleDoubleTap(
+    clientX: number,
+    clientY: number,
+    pointerType: string,
+    target: EventTarget | null,
+  ): void {
+    if (isInteractiveTarget(target)) {
+      lastTapTime = 0;
+      return;
+    }
+    const now = performance.now();
+    const isMatch =
+      lastTapTime > 0 &&
+      now - lastTapTime <= DOUBLE_TAP_MAX_DELAY_MS &&
+      lastTapPointerType === pointerType &&
+      Math.hypot(clientX - lastTapX, clientY - lastTapY) <= DOUBLE_TAP_MAX_DIST_PX;
+    if (isMatch) {
+      lastTapTime = 0;
+      const bounds = getZoomBounds();
+      const focalX = clientX - cachedCanvasRect.left;
+      const focalY = clientY - cachedCanvasRect.top;
+      setZoomPan(toggleDoubleTapZoom(zoomPan, focalX, focalY, bounds));
+      scheduleZoomTextureRefresh(true);
+      return;
+    }
+    lastTapTime = now;
+    lastTapX = clientX;
+    lastTapY = clientY;
+    lastTapPointerType = pointerType;
+  }
+
+  function armClickSuppression(): void {
+    suppressNextClick = true;
+    if (suppressClickTimer !== null) {
+      window.clearTimeout(suppressClickTimer);
+    }
+    suppressClickTimer = window.setTimeout(() => {
+      suppressClickTimer = null;
+      suppressNextClick = false;
+    }, 0);
+  }
+
+  function clearTouchPointers(): void {
+    for (const [id, info] of activePointers) {
+      if (info.pointerType === "touch") {
+        activePointers.delete(id);
+      }
+    }
+  }
+
   function onPointerDown(event: PointerEvent): void {
+    if (touchPinchSessionActive && event.pointerType === "touch") {
+      return;
+    }
     if (event.pointerType === "mouse" && event.button !== 0) {
       return;
     }
+    activePointers.set(event.pointerId, {
+      x: event.clientX,
+      y: event.clientY,
+      pointerType: event.pointerType,
+    });
+    if (activePointers.size >= 2) {
+      endDrag();
+      wasPinchGesture = true;
+      lastTapTime = 0;
+      const iterator = activePointers.values();
+      const first = iterator.next().value;
+      const second = iterator.next().value;
+      if (first && second) {
+        pinchPrevDistance = Math.hypot(second.x - first.x, second.y - first.y);
+        pinchPrevMidX = (first.x + second.x) * 0.5;
+        pinchPrevMidY = (first.y + second.y) * 0.5;
+      }
+      syncBookZoomClass();
+      return;
+    }
+
+    panLastX = event.clientX;
+    panLastY = event.clientY;
+    panMovedDistance = 0;
+    suppressNextClick = false;
+
+    if (isZoomed(zoomPan)) {
+      syncBookZoomClass();
+      return;
+    }
+
     activePointerId = event.pointerId;
     if (event.pointerType !== "touch") {
       activeTouchId = null;
@@ -784,6 +1017,58 @@ export function initBookRenderer(
   }
 
   function onPointerMove(event: PointerEvent): void {
+    if (touchPinchSessionActive && event.pointerType === "touch") {
+      return;
+    }
+    const tracked = activePointers.get(event.pointerId);
+    if (tracked) {
+      tracked.x = event.clientX;
+      tracked.y = event.clientY;
+
+      if (activePointers.size >= 2) {
+        const iterator = activePointers.values();
+        const first = iterator.next().value;
+        const second = iterator.next().value;
+        if (first && second) {
+          const dist = Math.hypot(second.x - first.x, second.y - first.y);
+          const midX = (first.x + second.x) * 0.5;
+          const midY = (first.y + second.y) * 0.5;
+          if (pinchPrevDistance > 1 && dist > 1) {
+            const bounds = getZoomBounds();
+            const focalX = pinchPrevMidX - cachedCanvasRect.left;
+            const focalY = pinchPrevMidY - cachedCanvasRect.top;
+            const moveX = midX - pinchPrevMidX;
+            const moveY = midY - pinchPrevMidY;
+            const nextScale = zoomPan.scale * (dist / pinchPrevDistance);
+            setZoomPan(zoomAtPoint(zoomPan, nextScale, focalX, focalY, bounds, moveX, moveY));
+          }
+          pinchPrevDistance = dist;
+          pinchPrevMidX = midX;
+          pinchPrevMidY = midY;
+        }
+        return;
+      }
+
+      if (isZoomed(zoomPan)) {
+        if (event.pointerType === "mouse" && event.buttons === 0) {
+          activePointers.delete(event.pointerId);
+          setZoomPan(snapZoomOnRelease(zoomPan, getZoomBounds()));
+          return;
+        }
+        const dx = event.clientX - panLastX;
+        const dy = event.clientY - panLastY;
+        panLastX = event.clientX;
+        panLastY = event.clientY;
+        panMovedDistance += Math.hypot(dx, dy);
+        setZoomPan(panBy(zoomPan, dx, dy, getZoomBounds()));
+        return;
+      }
+
+      panMovedDistance += Math.hypot(event.clientX - panLastX, event.clientY - panLastY);
+      panLastX = event.clientX;
+      panLastY = event.clientY;
+    }
+
     if (activePointerId !== event.pointerId) {
       return;
     }
@@ -794,25 +1079,116 @@ export function initBookRenderer(
     moveDrag(event.clientX, event.clientY);
   }
 
-  function onPointerUp(event: PointerEvent): void {
-    if (activePointerId !== event.pointerId) {
+  function onPointerFinish(event: PointerEvent, isCancel: boolean): void {
+    if (touchPinchSessionActive && event.pointerType === "touch") {
+      activePointers.delete(event.pointerId);
       return;
     }
-    endDrag();
-  }
+    const hadPointer = activePointers.delete(event.pointerId);
+    if (hadPointer) {
+      if (activePointers.size === 1 && wasPinchGesture) {
+        const remaining = activePointers.values().next().value;
+        if (remaining) {
+          panLastX = remaining.x;
+          panLastY = remaining.y;
+        }
+        syncBookZoomClass();
+        return;
+      }
 
-  function onPointerCancel(event: PointerEvent): void {
+      if (activePointers.size === 0) {
+        if (wasPinchGesture) {
+          wasPinchGesture = false;
+          setZoomPan(snapZoomOnRelease(zoomPan, getZoomBounds()));
+          scheduleZoomTextureRefresh(true);
+          return;
+        }
+        if (isZoomed(zoomPan)) {
+          if (panMovedDistance > PAN_CLICK_SUPPRESS_PX) {
+            armClickSuppression();
+          } else if (!isCancel) {
+            tryHandleDoubleTap(event.clientX, event.clientY, event.pointerType, event.target);
+          }
+          setZoomPan(snapZoomOnRelease(zoomPan, getZoomBounds()));
+          return;
+        }
+        if (!isCancel && panMovedDistance <= PAN_CLICK_SUPPRESS_PX) {
+          tryHandleDoubleTap(event.clientX, event.clientY, event.pointerType, event.target);
+        }
+      }
+    }
+
     if (activePointerId !== event.pointerId) {
       return;
     }
-    if (event.pointerType === "touch" && activeTouchId !== null) {
+    if (isCancel && event.pointerType === "touch" && activeTouchId !== null) {
       activePointerId = null;
       return;
     }
     endDrag();
   }
 
+  function onPointerUp(event: PointerEvent): void {
+    onPointerFinish(event, false);
+  }
+
+  function onPointerCancel(event: PointerEvent): void {
+    onPointerFinish(event, true);
+  }
+
+  function onBookClick(event: MouseEvent): void {
+    if (!suppressNextClick) {
+      return;
+    }
+    suppressNextClick = false;
+    if (suppressClickTimer !== null) {
+      window.clearTimeout(suppressClickTimer);
+      suppressClickTimer = null;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
+  function onWindowWheel(event: WheelEvent): void {
+    if (!event.ctrlKey) {
+      return;
+    }
+    event.preventDefault();
+    const bounds = getZoomBounds();
+    const focalX = event.clientX - cachedCanvasRect.left;
+    const focalY = event.clientY - cachedCanvasRect.top;
+    setZoomPan(applyWheelZoom(zoomPan, event.deltaY, focalX, focalY, bounds));
+    scheduleZoomTextureRefresh(false);
+    if (wheelSnapTimer !== null) {
+      window.clearTimeout(wheelSnapTimer);
+    }
+    wheelSnapTimer = window.setTimeout(() => {
+      wheelSnapTimer = null;
+      setZoomPan(snapZoomOnRelease(zoomPan, getZoomBounds()));
+      scheduleZoomTextureRefresh(true);
+    }, WHEEL_SNAP_DELAY_MS);
+  }
+
   function onTouchStart(event: TouchEvent): void {
+    if (event.touches.length >= 2) {
+      if (event.cancelable) {
+        event.preventDefault();
+      }
+      endDrag();
+      clearTouchPointers();
+      lastTapTime = 0;
+      touchPinchSessionActive = true;
+      const t0 = event.touches[0];
+      const t1 = event.touches[1];
+      pinchPrevDistance = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+      pinchPrevMidX = (t0.clientX + t1.clientX) * 0.5;
+      pinchPrevMidY = (t0.clientY + t1.clientY) * 0.5;
+      syncBookZoomClass();
+      return;
+    }
+    if (touchPinchSessionActive || isZoomed(zoomPan)) {
+      return;
+    }
     if (activeTouchId !== null || event.changedTouches.length === 0) {
       return;
     }
@@ -824,6 +1200,59 @@ export function initBookRenderer(
   }
 
   function onTouchMove(event: TouchEvent): void {
+    if (event.touches.length >= 2) {
+      if (event.cancelable) {
+        event.preventDefault();
+      }
+      const t0 = event.touches[0];
+      const t1 = event.touches[1];
+      const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+      const midX = (t0.clientX + t1.clientX) * 0.5;
+      const midY = (t0.clientY + t1.clientY) * 0.5;
+      if (!touchPinchSessionActive) {
+        touchPinchSessionActive = true;
+        endDrag();
+        clearTouchPointers();
+        lastTapTime = 0;
+        pinchPrevDistance = dist;
+        pinchPrevMidX = midX;
+        pinchPrevMidY = midY;
+        syncBookZoomClass();
+        return;
+      }
+      if (pinchPrevDistance > 1 && dist > 1) {
+        const bounds = getZoomBounds();
+        const focalX = pinchPrevMidX - cachedCanvasRect.left;
+        const focalY = pinchPrevMidY - cachedCanvasRect.top;
+        const moveX = midX - pinchPrevMidX;
+        const moveY = midY - pinchPrevMidY;
+        const nextScale = zoomPan.scale * (dist / pinchPrevDistance);
+        setZoomPan(zoomAtPoint(zoomPan, nextScale, focalX, focalY, bounds, moveX, moveY));
+        scheduleZoomTextureRefresh(false);
+      }
+      pinchPrevDistance = dist;
+      pinchPrevMidX = midX;
+      pinchPrevMidY = midY;
+      return;
+    }
+    if (touchPinchSessionActive && event.touches.length === 1) {
+      if (event.cancelable) {
+        event.preventDefault();
+      }
+      if (isZoomed(zoomPan)) {
+        const touch = event.touches[0];
+        const dx = touch.clientX - panLastX;
+        const dy = touch.clientY - panLastY;
+        panLastX = touch.clientX;
+        panLastY = touch.clientY;
+        panMovedDistance += Math.hypot(dx, dy);
+        setZoomPan(panBy(zoomPan, dx, dy, getZoomBounds()));
+      }
+      return;
+    }
+    if (isZoomed(zoomPan)) {
+      return;
+    }
     if (activeTouchId === null || activePointerId !== null) {
       return;
     }
@@ -837,6 +1266,28 @@ export function initBookRenderer(
   }
 
   function onTouchEndOrCancel(event: TouchEvent): void {
+    if (touchPinchSessionActive) {
+      if (event.touches.length >= 2) {
+        const t0 = event.touches[0];
+        const t1 = event.touches[1];
+        pinchPrevDistance = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+        pinchPrevMidX = (t0.clientX + t1.clientX) * 0.5;
+        pinchPrevMidY = (t0.clientY + t1.clientY) * 0.5;
+        return;
+      }
+      if (event.touches.length === 1) {
+        panLastX = event.touches[0].clientX;
+        panLastY = event.touches[0].clientY;
+        pinchPrevDistance = 0;
+        syncBookZoomClass();
+        return;
+      }
+      touchPinchSessionActive = false;
+      pinchPrevDistance = 0;
+      setZoomPan(snapZoomOnRelease(zoomPan, getZoomBounds()));
+      scheduleZoomTextureRefresh(true);
+      return;
+    }
     if (activeTouchId === null) {
       return;
     }
@@ -877,14 +1328,16 @@ export function initBookRenderer(
   portraitMediaQuery.addEventListener("change", onOrientationChange);
   canvas.addEventListener("paint", onPaint);
   book.addEventListener("pointerdown", onPointerDown, { passive: true });
+  book.addEventListener("click", onBookClick, true);
   window.addEventListener("pointermove", onPointerMove, { passive: true });
   window.addEventListener("pointerup", onPointerUp, { passive: true });
   window.addEventListener("pointercancel", onPointerCancel, { passive: true });
-  book.addEventListener("touchstart", onTouchStart, { passive: true });
-  window.addEventListener("touchmove", onTouchMove, { passive: true });
+  book.addEventListener("touchstart", onTouchStart, { passive: false });
+  window.addEventListener("touchmove", onTouchMove, { passive: false });
   window.addEventListener("touchend", onTouchEndOrCancel, { passive: true });
   window.addEventListener("touchcancel", onTouchEndOrCancel, { passive: true });
   book.addEventListener("wheel", onNonPointerNavigation, { passive: true });
+  window.addEventListener("wheel", onWindowWheel, { passive: false });
   window.addEventListener("keydown", onNonPointerNavigation, { passive: true });
 
   canvas.requestPaint?.();
@@ -917,10 +1370,24 @@ export function initBookRenderer(
         cancelAnimationFrame(rafId);
         rafId = null;
       }
+      if (wheelSnapTimer !== null) {
+        window.clearTimeout(wheelSnapTimer);
+        wheelSnapTimer = null;
+      }
+      if (suppressClickTimer !== null) {
+        window.clearTimeout(suppressClickTimer);
+        suppressClickTimer = null;
+      }
+      if (zoomRasterTimer !== null) {
+        window.clearTimeout(zoomRasterTimer);
+        zoomRasterTimer = null;
+      }
+      book.classList.remove("book--zoomed");
       resizeObserver.disconnect();
       portraitMediaQuery.removeEventListener("change", onOrientationChange);
       canvas.removeEventListener("paint", onPaint);
       book.removeEventListener("pointerdown", onPointerDown);
+      book.removeEventListener("click", onBookClick, true);
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerup", onPointerUp);
       window.removeEventListener("pointercancel", onPointerCancel);
@@ -929,6 +1396,7 @@ export function initBookRenderer(
       window.removeEventListener("touchend", onTouchEndOrCancel);
       window.removeEventListener("touchcancel", onTouchEndOrCancel);
       book.removeEventListener("wheel", onNonPointerNavigation);
+      window.removeEventListener("wheel", onWindowWheel);
       window.removeEventListener("keydown", onNonPointerNavigation);
       textureManager.dispose();
       mesh.dispose();
