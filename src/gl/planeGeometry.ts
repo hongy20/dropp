@@ -90,3 +90,15 @@ export function createPlaneMesh(
     },
   };
 }
+
+/**
+ * Builds a minimal 2-triangle flat quad mesh matching `[0, width] x [0, height]`
+ * and `[0, 1]^2` UVs for non-curling page draws.
+ */
+export function createFlatQuadMesh(
+  gl: WebGL2RenderingContext,
+  width = PAGE_ASPECT,
+  height = 1,
+): PlaneMesh {
+  return createPlaneMesh(gl, width, height, 1, 1);
+}

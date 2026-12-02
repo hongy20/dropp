@@ -1,4 +1,5 @@
 import type { DrawableCanvasElement } from "./types";
+import type { ZoomPanState } from "./zoomPan";
 
 type AffineTuple = readonly [number, number, number, number, number, number];
 
@@ -14,6 +15,7 @@ export interface GeometrySync {
     canvasRect: DOMRect,
     cssWidth: number,
     cssHeight: number,
+    zoom?: ZoomPanState,
   ): void;
   hideElement(el: HTMLElement): void;
 }
@@ -58,13 +60,22 @@ export function createGeometrySync(canvas: DrawableCanvasElement): GeometrySync 
       applyTransform(book, IDENTITY_TRANSFORM);
     },
 
-    syncPage(el, pageRect, canvasRect, cssWidth, cssHeight) {
-      const tx = pageRect.left - canvasRect.left;
-      const ty = pageRect.top - canvasRect.top;
-      const sx = cssWidth > 0 ? pageRect.width / cssWidth : 1;
-      const sy = cssHeight > 0 ? pageRect.height / cssHeight : 1;
+    syncPage(el, pageRect, canvasRect, cssWidth, cssHeight, zoom) {
+      const baseTx = pageRect.left - canvasRect.left;
+      const baseTy = pageRect.top - canvasRect.top;
+      const baseSx = cssWidth > 0 ? pageRect.width / cssWidth : 1;
+      const baseSy = cssHeight > 0 ? pageRect.height / cssHeight : 1;
 
-      applyTransform(el, [sx, 0, 0, sy, tx, ty]);
+      if (zoom && zoom.scale > 1) {
+        const halfW = canvasRect.width * 0.5;
+        const halfH = canvasRect.height * 0.5;
+        const tx = halfW + (baseTx - halfW) * zoom.scale + zoom.panX;
+        const ty = halfH + (baseTy - halfH) * zoom.scale + zoom.panY;
+        applyTransform(el, [baseSx * zoom.scale, 0, 0, baseSy * zoom.scale, tx, ty]);
+        return;
+      }
+
+      applyTransform(el, [baseSx, 0, 0, baseSy, baseTx, baseTy]);
     },
 
     hideElement(el) {

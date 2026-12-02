@@ -62,6 +62,28 @@ export function createPageModelMatrix(
   return out;
 }
 
+/**
+ * Column-major 2D clip-space zoom and CSS-pixel pan matrix centered on the viewport.
+ */
+export function createZoomPanMatrix(
+  viewportWidth: number,
+  viewportHeight: number,
+  scale: number,
+  panX: number,
+  panY: number,
+): Float32Array {
+  const safeW = viewportWidth > 0 ? viewportWidth : 1;
+  const safeH = viewportHeight > 0 ? viewportHeight : 1;
+  const out = new Float32Array(16);
+  out[0] = scale;
+  out[5] = scale;
+  out[10] = 1;
+  out[12] = (2 * panX) / safeW;
+  out[13] = (-2 * panY) / safeH;
+  out[15] = 1;
+  return out;
+}
+
 /** Multiplies two column-major 4x4 matrices (`a * b`). */
 export function multiplyMat4(
   a: Float32Array,

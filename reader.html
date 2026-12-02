@@ -2,7 +2,10 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
+    />
     <title>Dropp</title>
   </head>
   <body>
@@ -20,6 +23,15 @@
       >
         Settings
       </a>
+      <span class="controls__divider" aria-hidden="true"></span>
+      <button
+        id="controls-motion-light"
+        class="controls__toggle"
+        type="button"
+        aria-pressed="false"
+      >
+        Motion light
+      </button>
     </nav>
     <canvas id="book-canvas" class="stage" content="drawable">
       <main class="book" drawable aria-label="Dropp Reader"></main>

@@ -15,6 +15,7 @@ uniform float u_pageWidth;
 uniform float u_pageHeight;
 uniform float u_vertical;
 uniform float u_zBias;
+uniform float u_isFlat;
 
 out vec2 v_uv;
 out vec3 v_worldPos;
@@ -89,13 +90,19 @@ vec3 curlDeform(vec2 p) {
 }
 
 void main() {
-  vec3 pos = curlDeform(a_position);
-  const float EPS = 5e-3;
-  vec3 dVdx = curlDeform(a_position + vec2(EPS, 0.0)) - curlDeform(a_position - vec2(EPS, 0.0));
-  vec3 dVdy = curlDeform(a_position + vec2(0.0, EPS)) - curlDeform(a_position - vec2(0.0, EPS));
-  v_normal = normalize(cross(dVdx, dVdy));
+  vec3 pos;
+  if (u_isFlat > 0.5) {
+    pos = vec3(a_position, u_zBias);
+    v_normal = vec3(0.0, 0.0, 1.0);
+  } else {
+    pos = curlDeform(a_position);
+    const float EPS = 5e-3;
+    vec3 dVdx = curlDeform(a_position + vec2(EPS, 0.0)) - curlDeform(a_position - vec2(EPS, 0.0));
+    vec3 dVdy = curlDeform(a_position + vec2(0.0, EPS)) - curlDeform(a_position - vec2(0.0, EPS));
+    v_normal = normalize(cross(dVdx, dVdy));
+    pos.z += u_zBias;
+  }
 
-  pos.z += u_zBias;
   vec4 worldPos = u_model * vec4(pos, 1.0);
   v_worldPos = worldPos.xyz;
   v_uv = a_uv;

@@ -67,25 +67,30 @@ JavaScript SHALL map turn progress `p` to `(u_theta, u_Ay, u_rho)` via a pure, u
 
 ### Requirement: Single-page `curl` rendering alongside flat `slide` and `stack` modes
 
-When `curl` mode is active, the renderer SHALL anchor the turning page (`p in [0, 1)`) at the centered binding edge over the flat revealed page underneath (`p in (-1, 0)`) and fade smoothly near `p -> 1`; when `slide` or `stack` mode is active, pages SHALL render flat at their DOM frame bounds.
+When `curl` mode is active, the renderer SHALL anchor the turning page (`p in [0, 1)`) at the centered binding edge over the flat revealed page underneath (`p in (-1, 0)`) and fade smoothly near `p -> 1`; when `slide` or `stack` mode is active, pages SHALL render flat at their DOM frame bounds. Flat page draws—including the stationary under-page, settled resting pages, and `slide`/`stack` pages—SHALL use a flat fast path that bypasses finite-difference 3D curl deformation while preserving pixel-aligned geometry and Lambert diffuse shading.
 
 #### Scenario: Switching between `curl`, `slide`, and `stack` updates WebGL deformation behavior
 
 - **WHEN** the user selects `curl`, `slide`, or `stack` in `.controls`
 - **THEN** `curl` renders 3D cone turns over the stationary next page while `slide` and `stack` render flat aligned pages matching their CSS layout
 
+#### Scenario: Flat page draws skip 3D finite-difference curl deformation
+
+- **WHEN** the renderer draws a flat page (underneath a turning page, settled at rest, or in `slide`/`stack` mode)
+- **THEN** it renders via the flat fast path with exact pixel alignment and flat Lambert shading without evaluating finite-difference 3D cone/cylinder curl per vertex
+
 ### Requirement: Read-only CSS `--progress` bridge and change-gated uniform updates
 
-Once per active animation frame, JavaScript SHALL read CSS `--progress` via CSSOM on active/visible `.page` elements and redraw only when `--progress`, `paint`, resize, `conicContribution`, `cornerBend`, or light config changes. Passive Pointer Events (`pointerdown`, `pointermove`, `pointerup`, `pointercancel`, with passive touch fallback during native scroll) SHALL only read pointer coordinates for curl shape tracking and SHALL NOT drive scroll or DOM movement.
+Once per active animation frame, JavaScript SHALL read CSS `--progress` via CSSOM on active/visible `.page` elements and redraw only when `--progress`, `paint`, resize, `conicContribution`, `cornerBend`, or light config changes. Passive Pointer Events (`pointerdown`, `pointermove`, `pointerup`, `pointercancel`, with passive touch fallback during native scroll) SHALL only read pointer coordinates for curl shape tracking and SHALL NOT drive scroll or DOM movement. Base cone parameters for a frame's active turn progress SHALL be computed once per frame and shared across vertical control solving, corner bend, and cylinder curvature, and the animation loop SHALL continue advancing while smoothed curl controls converge toward their target within epsilon before idling once converged.
 
 #### Scenario: Uniforms update at 60 fps on `--progress` change and idle when stationary
 
 - **WHEN** active page `--progress` or live pointer curl state changes during user scrolling or native snap settling
-- **THEN** the render loop updates curl uniforms at 60 fps and stops issuing uniform updates or draw calls once state stops changing
+- **THEN** the render loop updates curl uniforms at 60 fps, continues until smoothed curl controls converge within epsilon, and stops issuing uniform updates or draw calls once state stops changing
 
 ### Requirement: Continuous directional curl blending (top cone, cylinder, bottom cone)
 
-The curl renderer SHALL read pointer position via passive Pointer Events (with passive touch fallback during native scroll) without driving scroll or DOM movement, anchoring the initial curl corner from the grab height (`conicContribution` in `[-1, 1]`, defaulting to `+1` for non-pointer navigation) and solving live vertical displacement into `conicContribution` and `cornerBend` in `[0, 1]` so the grabbed point tracks the pointer vertically within isometric cone and cylinder limits.
+The curl renderer SHALL read pointer position via passive Pointer Events (with passive touch fallback during native scroll) without driving scroll or DOM movement, anchoring the initial curl corner from the grab height (`conicContribution` in `[-1, 1]`, defaulting to `+1` for non-pointer navigation) and solving live vertical displacement into target `conicContribution` and `cornerBend` in `[0, 1]` so the grabbed point tracks the pointer vertically within isometric cone and cylinder limits. When a turn begins, the rendered curl controls SHALL anchor immediately to the initial grab corner; during subsequent mid-turn transverse pointer updates (including throttled mobile `touchmove` intervals) and release, the rendered `(conicContribution, cornerBend)` SHALL converge toward the solved target using frame-rate-independent exponential smoothing.
 
 #### Scenario: Swiping near the bottom edge produces bottom-corner cone curl
 
@@ -116,6 +121,11 @@ The curl renderer SHALL read pointer position via passive Pointer Events (with p
 
 - **WHEN** the user grabs a point on the right side of the page and moves their pointer upward or downward mid-turn in `curl` mode
 - **THEN** `conicContribution` and `cornerBend` update continuously with smooth asymptotic paper resistance so the deformed grabbed point follows vertical pointer movement gradually and saturates softly at the geometric limit without interrupting native scroll
+
+#### Scenario: Throttled mobile touch updates animate smoothly without discrete jumps
+
+- **WHEN** native scroll throttling on mobile delivers transverse `touchmove` samples intermittently during an active turn
+- **THEN** the rendered `(conicContribution, cornerBend)` eases smoothly across intermediate display frames rather than snapping discontinuously on each input sample, and finishes converging cleanly after finger release
 
 #### Scenario: Non-pointer navigation defaults to bottom-corner cone curl
 
@@ -153,3 +163,27 @@ When `curl` mode is active in vertical portrait layout, the vertex shader and CP
 
 - **WHEN** the unit test suite evaluates the top-hinge vertical curl reference port across `p` and `conicContribution` in `[-1, 1]`
 - **THEN** all vertices are finite, `p = 0` equals the flat plane `P`, and isometric invariants hold within floating-point tolerance
+
+### Requirement: Double-sided paired textures in landscape spread curl mode
+
+When `curl` mode is active in `@media (orientation: landscape)`, the turning leaf SHALL curl across the central spine (`x = 0`) with the outgoing right page texture on its front face and the paired incoming left page texture (horizontally mirrored in UV space so text reads left-to-right once landed) on its back face (`!gl_FrontFacing`), while the stationary left and revealed right pages render flat underneath. Portrait single-page `curl` mode SHALL continue to render warm blank paper on the back face.
+
+#### Scenario: Flipping forward from Page 1 shows Page 2 on the curled back face and Page 3 revealed on the right
+
+- **WHEN** the user flips forward from Page 1 in landscape `curl` mode
+- **THEN** the turning leaf shows Page 1 on its front face, Page 2 (readable when landed on the left) on its curled back face, and Page 3 stationary on the right half underneath
+
+#### Scenario: Flipping forward from an interior spread shows the next even page on the curled back face
+
+- **WHEN** the user flips forward from spread `(2k, 2k+1)` to `(2k+2, 2k+3)` in landscape `curl` mode
+- **THEN** page `2k` stays flat on the left, page `2k+3` renders flat on the right underneath, and the turning leaf displays page `2k+1` on the front and page `2k+2` on the curled back face
+
+#### Scenario: Flipping backward curls the left page back across the spine with its paired odd page on the reverse face
+
+- **WHEN** the user flips backward from spread `(2k+2, 2k+3)` to `(2k, 2k+1)` in landscape `curl` mode
+- **THEN** the turning leaf rotates back from left to right with page `2k+1` on the front and page `2k+2` on the back face
+
+#### Scenario: Portrait single-page curl retains warm blank-paper back face
+
+- **WHEN** the user turns a page in portrait `curl` mode
+- **THEN** the reverse side of the curled page renders the warm blank-paper tone without a paired back-page texture

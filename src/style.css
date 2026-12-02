@@ -74,7 +74,7 @@ body {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  overscroll-behavior-x: none;
+  overscroll-behavior: none;
   background: #1a1917;
   color: #1f1e1c;
   font-family: system-ui, -apple-system, sans-serif;
@@ -99,7 +99,9 @@ body {
   transform: translateX(-50%);
   z-index: 10;
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: center;
   gap: 6px;
   width: max-content;
   max-width: calc(100vw - 24px);
@@ -123,11 +125,13 @@ body {
 .controls__back:visited,
 .controls__settings,
 .controls__settings:link,
-.controls__settings:visited {
+.controls__settings:visited,
+.controls__toggle {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   padding: 6px 12px;
+  border: 0;
   border-radius: 999px;
   background: transparent;
   font:
@@ -137,6 +141,7 @@ body {
   letter-spacing: 0.02em;
   color: rgba(246, 243, 236, 0.84);
   text-decoration: none;
+  white-space: nowrap;
   cursor: pointer;
   user-select: none;
   transition:
@@ -145,13 +150,25 @@ body {
 }
 
 .controls__back:hover,
-.controls__settings:hover {
+.controls__settings:hover,
+.controls__toggle:hover:not(:disabled) {
   background: rgba(253, 251, 247, 0.12);
   color: #ffffff;
 }
 
+.controls__toggle[aria-pressed="true"] {
+  background: rgba(253, 251, 247, 0.22);
+  color: #ffffff;
+}
+
+.controls__toggle:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .controls__back:focus-visible,
-.controls__settings:focus-visible {
+.controls__settings:focus-visible,
+.controls__toggle:focus-visible {
   outline: 2px solid #fdfbf7;
   outline-offset: 2px;
 }
@@ -165,7 +182,8 @@ body {
   overflow-x: auto;
   overflow-y: hidden;
   scroll-snap-type: x mandatory;
-  overscroll-behavior-x: none;
+  overscroll-behavior: none;
+  touch-action: pan-x;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
 }
@@ -174,58 +192,58 @@ body {
   display: none;
 }
 
-.page {
-  position: relative;
-  flex: 0 0 100%;
-  width: 100%;
-  height: 100%;
-  scroll-snap-align: center;
-  scroll-snap-stop: normal;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: clamp(12px, 3vmin, 32px);
-  container-type: size;
-  overflow: hidden;
-  animation-name: page-progress;
-  animation-duration: auto;
-  animation-timing-function: linear;
-  animation-fill-mode: both;
-  animation-timeline: view(inline);
-  animation-range: cover 0% cover 100%;
-  view-timeline: --page-view inline;
-}
-
 body[data-mode="curl"] .book {
   background-color: rgba(0, 0, 0, 0.001);
 }
 
-body[data-mode="curl"] .page {
-  overflow: visible;
-  z-index: calc(sibling-count() - sibling-index());
-}
-
-body[data-mode="stack"] .page {
-  overflow: visible;
-  z-index: calc(sibling-count() - sibling-index());
-}
-
-body[data-mode="stack"] .page:not(:first-child) .page__frame {
-  animation-name: stack-pin, stack-reveal;
-  animation-duration: auto, auto;
-  animation-timing-function: linear, linear;
-  animation-fill-mode: both, both;
-  animation-timeline: --page-view, --page-view;
-  animation-range:
-    entry -2400% exit 2500%,
-    entry -2400% exit 2500%;
-  will-change: transform, opacity;
-}
-
 @media (orientation: portrait) {
-  html:has(body[data-layout="vertical"]),
-  body[data-layout="vertical"] {
-    overscroll-behavior-y: none;
+  .spread,
+  .spread__frame {
+    display: contents;
+  }
+
+  .spread__spacer {
+    display: none;
+  }
+
+  .page {
+    position: relative;
+    flex: 0 0 100%;
+    width: 100%;
+    height: 100%;
+    scroll-snap-align: center;
+    scroll-snap-stop: normal;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: clamp(12px, 3vmin, 32px);
+    container-type: size;
+    overflow: hidden;
+    animation-name: page-progress;
+    animation-duration: auto;
+    animation-timing-function: linear;
+    animation-fill-mode: both;
+    animation-timeline: view(inline);
+    animation-range: cover 0% cover 100%;
+    view-timeline: --page-view inline;
+  }
+
+  body[data-mode="curl"] .page,
+  body[data-mode="stack"] .page {
+    overflow: visible;
+    z-index: var(--page-z, 0);
+  }
+
+  body[data-mode="stack"] .spread:not(:first-child) .page .page__frame {
+    animation-name: stack-pin, stack-reveal;
+    animation-duration: auto, auto;
+    animation-timing-function: linear, linear;
+    animation-fill-mode: both, both;
+    animation-timeline: --page-view, --page-view;
+    animation-range:
+      entry -2400% exit 2500%,
+      entry -2400% exit 2500%;
+    will-change: transform, opacity;
   }
 
   body[data-layout="vertical"] .book {
@@ -233,7 +251,7 @@ body[data-mode="stack"] .page:not(:first-child) .page__frame {
     overflow-x: hidden;
     overflow-y: auto;
     scroll-snap-type: y mandatory;
-    overscroll-behavior-y: none;
+    touch-action: pan-y;
   }
 
   body[data-layout="vertical"] .page {
@@ -241,9 +259,90 @@ body[data-mode="stack"] .page:not(:first-child) .page__frame {
     view-timeline: --page-view block;
   }
 
-  body[data-layout="vertical"][data-mode="stack"] .page:not(:first-child) .page__frame {
+  body[data-layout="vertical"][data-mode="stack"] .spread:not(:first-child) .page .page__frame {
     animation-name: stack-pin-y, stack-reveal;
   }
+}
+
+@media (orientation: landscape) {
+  .spread {
+    position: relative;
+    flex: 0 0 100%;
+    width: 100%;
+    height: 100%;
+    scroll-snap-align: center;
+    scroll-snap-stop: normal;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: clamp(12px, 3vmin, 32px);
+    container-type: size;
+    overflow: hidden;
+    animation-name: page-progress;
+    animation-duration: auto;
+    animation-timing-function: linear;
+    animation-fill-mode: both;
+    animation-timeline: view(inline);
+    animation-range: cover 0% cover 100%;
+    view-timeline: --spread-view inline;
+  }
+
+  .spread__frame {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .spread__frame > .page,
+  .spread__frame > .spread__spacer {
+    flex: 0 0 auto;
+    width: min(50cqw, calc(100cqh * (var(--page-aspect))));
+    aspect-ratio: var(--page-aspect);
+    height: auto;
+  }
+
+  .spread__frame > .page {
+    position: relative;
+    padding: 0;
+    overflow: visible;
+  }
+
+  .spread__frame > .page .page__frame {
+    width: 100%;
+    height: 100%;
+  }
+
+  .page[data-slot="left"] .page__content {
+    border-radius: 4px 0 0 4px;
+  }
+
+  .page[data-slot="right"] .page__content {
+    border-radius: 0 4px 4px 0;
+  }
+
+  body[data-mode="curl"] .spread,
+  body[data-mode="stack"] .spread {
+    overflow: visible;
+    z-index: calc(sibling-count() - sibling-index());
+  }
+
+  body[data-mode="stack"] .spread:not(:first-child) .spread__frame {
+    animation-name: stack-pin, stack-reveal;
+    animation-duration: auto, auto;
+    animation-timing-function: linear, linear;
+    animation-fill-mode: both, both;
+    animation-timeline: --spread-view, --spread-view;
+    animation-range:
+      entry -2400% exit 2500%,
+      entry -2400% exit 2500%;
+    will-change: transform, opacity;
+  }
+}
+
+.book.book--zoomed,
+body[data-layout="vertical"] .book.book--zoomed {
+  overflow: hidden;
+  touch-action: none;
 }
 
 .page__frame {

@@ -1,7 +1,9 @@
 import "./style.css";
 import { type BookManifest, getBookPagePaths, resolveBook } from "./books/catalog";
 import { detectHtmlInCanvas, showUnsupportedMessage } from "./gl/featureDetect";
-import { initBookRenderer } from "./gl/renderer";
+import { createMotionLightingController } from "./gl/motionLighting";
+import { DEFAULT_LIGHT_POS, initBookRenderer } from "./gl/renderer";
+import { buildSpreadPairs } from "./gl/spreadLayout";
 import { readSettings } from "./settingsStore";
 import { mountInlineSvgs } from "./svgLoader";
 
@@ -58,48 +60,99 @@ function showBookNotFound(requestedId: string | null): void {
   document.body.append(aside);
 }
 
+function createPageSection(
+  index: number,
+  svgPath: string,
+  totalPages: number,
+  slot: "left" | "right",
+): HTMLElement {
+  const pageNumber = index + 1;
+
+  const section = document.createElement("section");
+  section.className = "page";
+  section.setAttribute("aria-label", `Page ${pageNumber}`);
+  section.dataset.slot = slot;
+  section.style.setProperty("--page-z", String(totalPages - index));
+
+  const frame = document.createElement("div");
+  frame.className = "page__frame";
+
+  const content = document.createElement("article");
+  content.className = "page__content";
+  content.setAttribute("drawable", "");
+
+  const slotEl = document.createElement("div");
+  slotEl.className = "page__svg-slot";
+  slotEl.dataset.svg = svgPath;
+
+  const badge = document.createElement("button");
+  badge.type = "button";
+  badge.className = "page__badge";
+  badge.setAttribute("aria-label", `Bookmark page ${pageNumber}`);
+  badge.textContent = `Page ${pageNumber} / ${totalPages}`;
+
+  content.append(slotEl, badge);
+  frame.append(content);
+  section.append(frame);
+  return section;
+}
+
+function createSpreadSpacer(): HTMLElement {
+  const spacer = document.createElement("div");
+  spacer.className = "spread__spacer";
+  spacer.setAttribute("aria-hidden", "true");
+  return spacer;
+}
+
 function populateBookPages(bookEl: HTMLElement, manifest: BookManifest): void {
   const pagePaths = getBookPagePaths(manifest);
   const totalPages = pagePaths.length;
+  const spreads = buildSpreadPairs(totalPages);
   const fragment = document.createDocumentFragment();
 
-  for (const [index, svgPath] of pagePaths.entries()) {
-    const pageNumber = index + 1;
+  for (const [spreadIndex, pair] of spreads.entries()) {
+    const spread = document.createElement("section");
+    spread.className = "spread";
+    spread.setAttribute("aria-label", `Spread ${spreadIndex + 1}`);
 
-    const section = document.createElement("section");
-    section.className = "page";
-    section.setAttribute("aria-label", `Page ${pageNumber}`);
+    const spreadFrame = document.createElement("div");
+    spreadFrame.className = "spread__frame";
 
-    const frame = document.createElement("div");
-    frame.className = "page__frame";
+    const leftEl =
+      pair.leftPageIndex !== null
+        ? createPageSection(pair.leftPageIndex, pagePaths[pair.leftPageIndex], totalPages, "left")
+        : createSpreadSpacer();
+    const rightEl =
+      pair.rightPageIndex !== null
+        ? createPageSection(
+            pair.rightPageIndex,
+            pagePaths[pair.rightPageIndex],
+            totalPages,
+            "right",
+          )
+        : createSpreadSpacer();
 
-    const content = document.createElement("article");
-    content.className = "page__content";
-    content.setAttribute("drawable", "");
-
-    const slot = document.createElement("div");
-    slot.className = "page__svg-slot";
-    slot.dataset.svg = svgPath;
-
-    const badge = document.createElement("button");
-    badge.type = "button";
-    badge.className = "page__badge";
-    badge.setAttribute("aria-label", `Bookmark page ${pageNumber}`);
-    badge.textContent = `Page ${pageNumber} / ${totalPages}`;
-
-    content.append(slot, badge);
-    frame.append(content);
-    section.append(frame);
-    fragment.append(section);
+    spreadFrame.append(leftEl, rightEl);
+    spread.append(spreadFrame);
+    fragment.append(spread);
   }
 
   bookEl.append(fragment);
+}
+
+function disableMotionButton(): void {
+  const motionButton = document.getElementById("controls-motion-light");
+  if (motionButton instanceof HTMLButtonElement) {
+    motionButton.disabled = true;
+    motionButton.setAttribute("aria-pressed", "false");
+  }
 }
 
 const requestedBookId = new URLSearchParams(window.location.search).get("book");
 const manifest = resolveBook(requestedBookId);
 
 if (!manifest) {
+  disableMotionButton();
   showBookNotFound(requestedBookId);
 } else {
   document.title = `${manifest.title} — Dropp`;
@@ -116,9 +169,34 @@ if (!manifest) {
     if (pages.length > 0) {
       const result = detectHtmlInCanvas(canvas);
       if (!result.supported) {
+        disableMotionButton();
         showUnsupportedMessage(result.missing);
       } else {
-        initBookRenderer(result.canvas, result.gl, book, pages);
+        const renderer = initBookRenderer(result.canvas, result.gl, book, pages);
+        const motionButton = document.getElementById("controls-motion-light");
+        if (motionButton instanceof HTMLButtonElement) {
+          const motionLighting = createMotionLightingController({
+            baseLightPos: DEFAULT_LIGHT_POS,
+            onLightPos: (pos) => renderer.setLightPos(pos),
+          });
+          if (!motionLighting.isSupported) {
+            motionButton.disabled = true;
+            motionButton.title = "Motion sensors are unavailable in this browser";
+          } else {
+            motionButton.addEventListener("click", () => {
+              void motionLighting.toggle().then((enabled) => {
+                motionButton.setAttribute("aria-pressed", String(enabled));
+              });
+            });
+            window.addEventListener(
+              "pagehide",
+              () => {
+                motionLighting.dispose();
+              },
+              { once: true },
+            );
+          }
+        }
         const slots = Array.from(book.querySelectorAll<HTMLElement>(".page__svg-slot[data-svg]"));
         void mountInlineSvgs(slots, {
           onPageMounted: () => {
@@ -126,6 +204,10 @@ if (!manifest) {
           },
         });
       }
+    } else {
+      disableMotionButton();
     }
+  } else {
+    disableMotionButton();
   }
 }

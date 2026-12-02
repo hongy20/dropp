@@ -31,7 +31,7 @@ The project SHALL be initialized with Vite (`vanilla-ts`), configured with `stri
 
 ### Requirement: Native horizontal flex scroll-snap container with momentum multi-page swipe
 
-`.book` SHALL be styled as `display: flex`, `overflow-x: auto`, `overflow-y: hidden`, `scroll-snap-type: x mandatory`, fill the viewport (`100dvh`), hide its scrollbar, and set `overscroll-behavior-x: none` (suppressing both browser back/forward history gestures and edge elastic bounce-back). Each `.page` SHALL be `flex: 0 0 100%` of the scroller width with `scroll-snap-align: center` and `scroll-snap-stop: normal`, centering its `.page__content` with reasonable surrounding padding so fast, strong swipes can traverse multiple pages via native momentum.
+`.book` SHALL be styled as `display: flex`, `overflow-x: auto`, `overflow-y: hidden`, `scroll-snap-type: x mandatory`, fill the viewport (`100dvh`), hide its scrollbar, and set both `overscroll-behavior-x: none` and `overscroll-behavior-y: none` (including on `html, body` so browser back/forward history gestures, edge elastic bounce-back, and Android pull-to-refresh or vertical overscroll are suppressed during horizontal turns). Each `.page` SHALL be `flex: 0 0 100%` of the scroller width with `scroll-snap-align: center` and `scroll-snap-stop: normal`, centering its `.page__content` with reasonable surrounding padding so fast, strong swipes can traverse multiple pages via native momentum.
 
 #### Scenario: Normal gesture snaps to the adjacent page
 
@@ -42,6 +42,11 @@ The project SHALL be initialized with Vite (`vanilla-ts`), configured with `stri
 
 - **WHEN** the user performs a strong, fast horizontal swipe across `.book`
 - **THEN** native CSS scroll momentum carries across intermediate pages before settling center-snapped on a further page with zero JS physics
+
+#### Scenario: Downward drag mid-horizontal-turn does not trigger pull-to-refresh or vertical overscroll
+
+- **WHEN** the user drags horizontally on a mobile touch device in horizontal layout and pulls their finger downward during the turn
+- **THEN** vertical overscroll and pull-to-refresh remain suppressed so curl tracking continues uninterrupted
 
 ### Requirement: Bottom-centered page number badge
 
@@ -63,12 +68,12 @@ Each `.page__content` element SHALL preserve its aspect ratio and paper-like vis
 
 ### Requirement: Zero-JS navigation physics and no DOM movement
 
-All dragging, touch tracking, momentum, and snapping SHALL come exclusively from native CSS scrolling. The codebase SHALL NOT include JS animation or physics libraries, SHALL NOT register `touchstart`, `touchmove`, `touchend`, `pointer*`, `mouse*`, or `wheel` event listeners for navigation, and SHALL NOT mutate DOM element positions or scroll offsets (`style.transform`, `left`, `scrollLeft`, `scrollTo()`).
+All page-turn dragging, touch tracking, momentum, and snapping at `scale === 1` SHALL come exclusively from native CSS scrolling. The codebase SHALL NOT use JS animation libraries or mutate DOM element positions or scroll offsets (`style.transform`, `left`, `scrollLeft`, `scrollTo()`), and SHALL NOT register pointer, touch, or wheel listeners for page-turn navigation; scoped listeners MAY handle zoom and bounded pan when zooming or zoomed in.
 
 #### Scenario: Static inspection confirms zero navigation listeners or DOM movement
 
-- **WHEN** `src/` is searched for navigation event listeners (`touch*`, `pointer*`, `mouse*`, `wheel`) or DOM position/scroll mutations (`style.transform`, `scrollLeft`, `scrollTo`)
-- **THEN** zero matches are found
+- **WHEN** `src/` is searched for page-turn navigation handlers or DOM position/scroll mutations (`style.transform`, `scrollLeft`, `scrollTo`)
+- **THEN** zero page-turn navigation mutations are found and page turning at `scale = 1` uses native CSS `scroll-snap` only
 
 ### Requirement: Inline DOM SVG page content for screen-reader accessibility
 
@@ -101,3 +106,55 @@ When vertical page layout is active in portrait/single-page mode, `.book` SHALL 
 
 - **WHEN** the viewport is in landscape orientation while vertical layout is selected
 - **THEN** `.book` keeps horizontal pagination and ignores vertical single-page stacking
+
+### Requirement: Reader pinch-to-zoom with scroll lock and snap-to-1 reset
+
+`reader.html` SHALL support zooming via 2-finger pinch (Pointer Events), `Ctrl+wheel`, and double-tap/double-click up to a maximum zoom (`4x`), disabling page turning while `scale > 1`, snapping back to `scale = 1` when released near `1` (`<= 1.08`) to re-enable native CSS scroll-snap turning, and disabling native browser zoom on `reader.html`.
+
+#### Scenario: Zooming in disables page turning and enforces max zoom
+
+- **WHEN** the user pinches out, `Ctrl+wheel` zooms in, or double-taps on `reader.html`
+- **THEN** the page zooms up to at most `4x`, native browser zoom is suppressed, and page turning is locked while `scale > 1`
+
+#### Scenario: Zooming out near 1 snaps back to 1 and re-enables page turning
+
+- **WHEN** the user zooms out to `<= 1.08` and releases (or double-taps while zoomed in)
+- **THEN** zoom snaps cleanly to `scale = 1` with zero pan offset and native CSS `scroll-snap` page turning is re-enabled
+
+### Requirement: Bounded panning while zoomed in
+
+While `scale > 1`, dragging with a single pointer or pan gesture SHALL pan across the zoomed page(s) with pan offsets clamped to meaningful bounds around visible page content so the user cannot pan excessively outside the page area.
+
+#### Scenario: Panning is bounded to visible page edges
+
+- **WHEN** the user drags to pan while zoomed in (`scale > 1`)
+- **THEN** the view pans smoothly with the drag and clamps before leaving the visible page bounds
+
+### Requirement: Landscape physical magazine double-page spread layout
+
+On `@media (orientation: landscape)`, `.book` SHALL lay out pages as a physical magazine: the first spread displays Page 1 on the right half only; middle spreads display paired `(2, 3)` through `(16, 17)` side-by-side sharing a central spine; the last spread displays Page 18 on the left half only. In landscape `stack` mode, each two-page `.spread` SHALL transition as one unit via pure CSS. On `@media (orientation: portrait)`, single-page layout (`1..18`) SHALL remain unchanged.
+
+#### Scenario: Initial landscape spread shows Page 1 on the right half
+
+- **WHEN** the reader is viewed in landscape orientation at the initial scroll position
+- **THEN** only Page 1 is visible, positioned on the right half of the central spine with the left half empty
+
+#### Scenario: Interior landscape spreads show paired even-left and odd-right pages
+
+- **WHEN** the reader is scrolled to any interior spread in landscape orientation
+- **THEN** the even page renders on the left half and the next odd page renders on the right half, meeting cleanly at the central spine
+
+#### Scenario: Final landscape spread shows Page 18 on the left half
+
+- **WHEN** the reader is scrolled to the end in landscape orientation
+- **THEN** only Page 18 is visible, positioned on the left half of the central spine with the right half empty
+
+#### Scenario: Landscape stack mode transitions the full two-page spread as one unit
+
+- **WHEN** `stack` mode is active in landscape orientation and the user swipes between spreads
+- **THEN** each two-page `.spread` slides and rises from underneath as a single unit via pure CSS without JS scroll mutations
+
+#### Scenario: Portrait orientation preserves single-page 1..18 layout
+
+- **WHEN** the viewport is in portrait orientation
+- **THEN** `.book` snaps across all 18 single pages (`1..18`) identically to the single-page layout
