@@ -175,55 +175,60 @@ body {
   display: none;
 }
 
-.page {
-  position: relative;
-  flex: 0 0 100%;
-  width: 100%;
-  height: 100%;
-  scroll-snap-align: center;
-  scroll-snap-stop: normal;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: clamp(12px, 3vmin, 32px);
-  container-type: size;
-  overflow: hidden;
-  animation-name: page-progress;
-  animation-duration: auto;
-  animation-timing-function: linear;
-  animation-fill-mode: both;
-  animation-timeline: view(inline);
-  animation-range: cover 0% cover 100%;
-  view-timeline: --page-view inline;
-}
-
 body[data-mode="curl"] .book {
   background-color: rgba(0, 0, 0, 0.001);
 }
 
-body[data-mode="curl"] .page {
-  overflow: visible;
-  z-index: calc(sibling-count() - sibling-index());
-}
-
-body[data-mode="stack"] .page {
-  overflow: visible;
-  z-index: calc(sibling-count() - sibling-index());
-}
-
-body[data-mode="stack"] .page:not(:first-child) .page__frame {
-  animation-name: stack-pin, stack-reveal;
-  animation-duration: auto, auto;
-  animation-timing-function: linear, linear;
-  animation-fill-mode: both, both;
-  animation-timeline: --page-view, --page-view;
-  animation-range:
-    entry -2400% exit 2500%,
-    entry -2400% exit 2500%;
-  will-change: transform, opacity;
-}
-
 @media (orientation: portrait) {
+  .spread,
+  .spread__frame {
+    display: contents;
+  }
+
+  .spread__spacer {
+    display: none;
+  }
+
+  .page {
+    position: relative;
+    flex: 0 0 100%;
+    width: 100%;
+    height: 100%;
+    scroll-snap-align: center;
+    scroll-snap-stop: normal;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: clamp(12px, 3vmin, 32px);
+    container-type: size;
+    overflow: hidden;
+    animation-name: page-progress;
+    animation-duration: auto;
+    animation-timing-function: linear;
+    animation-fill-mode: both;
+    animation-timeline: view(inline);
+    animation-range: cover 0% cover 100%;
+    view-timeline: --page-view inline;
+  }
+
+  body[data-mode="curl"] .page,
+  body[data-mode="stack"] .page {
+    overflow: visible;
+    z-index: var(--page-z, 0);
+  }
+
+  body[data-mode="stack"] .spread:not(:first-child) .page .page__frame {
+    animation-name: stack-pin, stack-reveal;
+    animation-duration: auto, auto;
+    animation-timing-function: linear, linear;
+    animation-fill-mode: both, both;
+    animation-timeline: --page-view, --page-view;
+    animation-range:
+      entry -2400% exit 2500%,
+      entry -2400% exit 2500%;
+    will-change: transform, opacity;
+  }
+
   body[data-layout="vertical"] .book {
     flex-direction: column;
     overflow-x: hidden;
@@ -237,8 +242,83 @@ body[data-mode="stack"] .page:not(:first-child) .page__frame {
     view-timeline: --page-view block;
   }
 
-  body[data-layout="vertical"][data-mode="stack"] .page:not(:first-child) .page__frame {
+  body[data-layout="vertical"][data-mode="stack"] .spread:not(:first-child) .page .page__frame {
     animation-name: stack-pin-y, stack-reveal;
+  }
+}
+
+@media (orientation: landscape) {
+  .spread {
+    position: relative;
+    flex: 0 0 100%;
+    width: 100%;
+    height: 100%;
+    scroll-snap-align: center;
+    scroll-snap-stop: normal;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: clamp(12px, 3vmin, 32px);
+    container-type: size;
+    overflow: hidden;
+    animation-name: page-progress;
+    animation-duration: auto;
+    animation-timing-function: linear;
+    animation-fill-mode: both;
+    animation-timeline: view(inline);
+    animation-range: cover 0% cover 100%;
+    view-timeline: --spread-view inline;
+  }
+
+  .spread__frame {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .spread__frame > .page,
+  .spread__frame > .spread__spacer {
+    flex: 0 0 auto;
+    width: min(50cqw, calc(100cqh * (var(--page-aspect))));
+    aspect-ratio: var(--page-aspect);
+    height: auto;
+  }
+
+  .spread__frame > .page {
+    position: relative;
+    padding: 0;
+    overflow: visible;
+  }
+
+  .spread__frame > .page .page__frame {
+    width: 100%;
+    height: 100%;
+  }
+
+  .page[data-slot="left"] .page__content {
+    border-radius: 4px 0 0 4px;
+  }
+
+  .page[data-slot="right"] .page__content {
+    border-radius: 0 4px 4px 0;
+  }
+
+  body[data-mode="curl"] .spread,
+  body[data-mode="stack"] .spread {
+    overflow: visible;
+    z-index: calc(sibling-count() - sibling-index());
+  }
+
+  body[data-mode="stack"] .spread:not(:first-child) .spread__frame {
+    animation-name: stack-pin, stack-reveal;
+    animation-duration: auto, auto;
+    animation-timing-function: linear, linear;
+    animation-fill-mode: both, both;
+    animation-timeline: --spread-view, --spread-view;
+    animation-range:
+      entry -2400% exit 2500%,
+      entry -2400% exit 2500%;
+    will-change: transform, opacity;
   }
 }
 

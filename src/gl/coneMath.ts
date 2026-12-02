@@ -349,6 +349,94 @@ export function solveBaseConeParams(p: number, pageWidth = PAGE_ASPECT, hingeSpa
   return solveBaseConeParamsNormalized(t, safeWidth, safeHingeSpan);
 }
 
+function coneSpanSumX(
+  theta: number,
+  Ay: number,
+  rho: number,
+  pageWidth: number,
+  py: number,
+): number {
+  let minX = Number.POSITIVE_INFINITY;
+  let maxX = Number.NEGATIVE_INFINITY;
+  for (let i = 0; i <= CREASE_SAMPLES; i += 1) {
+    const px = (i / CREASE_SAMPLES) * pageWidth;
+    const [vx] = deformVertexCone(px, py, theta, Ay, rho);
+    if (vx < minX) {
+      minX = vx;
+    }
+    if (vx > maxX) {
+      maxX = vx;
+    }
+  }
+  return minX + maxX;
+}
+
+/**
+ * Solves base cone parameters `(theta, Ay, rho)` calibrated for a two-page landscape
+ * spread so the visible bending/leading edge sweeps linearly across `[+pageWidth, -pageWidth]`
+ * (`0` over the central spine at `|p| = 0.5`).
+ */
+export function solveSpreadBaseConeParams(
+  p: number,
+  pageWidth = PAGE_ASPECT,
+  hingeSpan = 1,
+): ConeParams {
+  const t = Number.isFinite(p) ? clamp(Math.abs(p), 0, 1) : 0;
+  const safeWidth = Number.isFinite(pageWidth) && pageWidth > 0 ? pageWidth : PAGE_ASPECT;
+  const safeHingeSpan = Number.isFinite(hingeSpan) && hingeSpan > 0 ? hingeSpan : 1;
+  const Ay = -(0.35 + 0.45 * t + 14.2 * Math.pow(t, 5));
+
+  if (t <= 0) {
+    return { theta: HALF_PI, Ay, rho: 0 };
+  }
+  if (t >= 1) {
+    return { theta: HALF_PI, Ay, rho: Math.PI };
+  }
+
+  const maxAlpha = Math.asin(clamp(safeWidth / Math.hypot(safeWidth, -Ay), -1, 1));
+  const minSafeTheta = Math.max(
+    THETA_MIN + 1e-4,
+    Math.asin(Math.min(1, maxAlpha / (0.88 * Math.PI))),
+  );
+  const curlEnv = Math.pow(Math.sin(Math.PI * t), 0.6);
+  const theta = clamp(
+    HALF_PI - (HALF_PI - Math.max(minSafeTheta, 0.46)) * curlEnv,
+    minSafeTheta,
+    HALF_PI,
+  );
+
+  const midSpan = safeHingeSpan * 0.5;
+  const targetX = safeWidth * (1 - 2 * t);
+  let lo = 0;
+  let hi = Math.PI;
+  for (let it = 0; it < SOLVE_ITERS; it += 1) {
+    const mid = 0.5 * (lo + hi);
+    if (coneSpanSumX(theta, Ay, mid, safeWidth, midSpan) > targetX) {
+      lo = mid;
+    } else {
+      hi = mid;
+    }
+  }
+  return { theta, Ay, rho: 0.5 * (lo + hi) };
+}
+
+/**
+ * Closed-form principal curvature matched to spread cone parameters for smooth
+ * cylindrical curl blending across `|p| in [0, 1]`.
+ */
+export function spreadCylKappaFromBase(base: ConeParams, p: number, hingeSpan = 1): number {
+  const t = Number.isFinite(p) ? clamp(Math.abs(p), 0, 1) : 0;
+  if (t <= 0 || t >= 1) {
+    return 0;
+  }
+  const safeHingeSpan = Number.isFinite(hingeSpan) && hingeSpan > 0 ? hingeSpan : 1;
+  const denom = (safeHingeSpan * 0.5 - base.Ay) * Math.sin(base.theta);
+  if (denom <= 1e-6) {
+    return 0;
+  }
+  return clamp(Math.cos(base.theta) / denom, 0, CYL_KAPPA_MAX);
+}
+
 function applyCornerBend(
   base: ConeParams,
   t: number,

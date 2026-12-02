@@ -2,6 +2,8 @@
 precision highp float;
 
 uniform sampler2D u_pageTex;
+uniform sampler2D u_backPageTex;
+uniform int u_hasBackTex;
 uniform float u_opacity;
 uniform vec3 u_lightPos;
 
@@ -23,7 +25,14 @@ void main() {
   float ndotl = max(dot(N, L), 0.0);
   float shade = 0.55 + 0.45 * ndotl;
 
-  vec4 tex = texture(u_pageTex, v_uv);
-  vec4 base = gl_FrontFacing ? tex : vec4(BACK_PAPER_COLOR * tex.a, tex.a);
+  vec4 base;
+  if (gl_FrontFacing) {
+    base = texture(u_pageTex, v_uv);
+  } else if (u_hasBackTex == 1) {
+    base = texture(u_backPageTex, vec2(1.0 - v_uv.x, v_uv.y));
+  } else {
+    vec4 frontTex = texture(u_pageTex, v_uv);
+    base = vec4(BACK_PAPER_COLOR * frontTex.a, frontTex.a);
+  }
   fragColor = vec4(base.rgb * shade, base.a) * u_opacity;
 }

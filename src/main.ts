@@ -2,6 +2,7 @@ import "./style.css";
 import { type BookManifest, getBookPagePaths, resolveBook } from "./books/catalog";
 import { detectHtmlInCanvas, showUnsupportedMessage } from "./gl/featureDetect";
 import { initBookRenderer } from "./gl/renderer";
+import { buildSpreadPairs } from "./gl/spreadLayout";
 import { readSettings } from "./settingsStore";
 import { mountInlineSvgs } from "./svgLoader";
 
@@ -58,39 +59,81 @@ function showBookNotFound(requestedId: string | null): void {
   document.body.append(aside);
 }
 
+function createPageSection(
+  index: number,
+  svgPath: string,
+  totalPages: number,
+  slot: "left" | "right",
+): HTMLElement {
+  const pageNumber = index + 1;
+
+  const section = document.createElement("section");
+  section.className = "page";
+  section.setAttribute("aria-label", `Page ${pageNumber}`);
+  section.dataset.slot = slot;
+  section.style.setProperty("--page-z", String(totalPages - index));
+
+  const frame = document.createElement("div");
+  frame.className = "page__frame";
+
+  const content = document.createElement("article");
+  content.className = "page__content";
+  content.setAttribute("drawable", "");
+
+  const slotEl = document.createElement("div");
+  slotEl.className = "page__svg-slot";
+  slotEl.dataset.svg = svgPath;
+
+  const badge = document.createElement("button");
+  badge.type = "button";
+  badge.className = "page__badge";
+  badge.setAttribute("aria-label", `Bookmark page ${pageNumber}`);
+  badge.textContent = `Page ${pageNumber} / ${totalPages}`;
+
+  content.append(slotEl, badge);
+  frame.append(content);
+  section.append(frame);
+  return section;
+}
+
+function createSpreadSpacer(): HTMLElement {
+  const spacer = document.createElement("div");
+  spacer.className = "spread__spacer";
+  spacer.setAttribute("aria-hidden", "true");
+  return spacer;
+}
+
 function populateBookPages(bookEl: HTMLElement, manifest: BookManifest): void {
   const pagePaths = getBookPagePaths(manifest);
   const totalPages = pagePaths.length;
+  const spreads = buildSpreadPairs(totalPages);
   const fragment = document.createDocumentFragment();
 
-  for (const [index, svgPath] of pagePaths.entries()) {
-    const pageNumber = index + 1;
+  for (const [spreadIndex, pair] of spreads.entries()) {
+    const spread = document.createElement("section");
+    spread.className = "spread";
+    spread.setAttribute("aria-label", `Spread ${spreadIndex + 1}`);
 
-    const section = document.createElement("section");
-    section.className = "page";
-    section.setAttribute("aria-label", `Page ${pageNumber}`);
+    const spreadFrame = document.createElement("div");
+    spreadFrame.className = "spread__frame";
 
-    const frame = document.createElement("div");
-    frame.className = "page__frame";
+    const leftEl =
+      pair.leftPageIndex !== null
+        ? createPageSection(pair.leftPageIndex, pagePaths[pair.leftPageIndex], totalPages, "left")
+        : createSpreadSpacer();
+    const rightEl =
+      pair.rightPageIndex !== null
+        ? createPageSection(
+            pair.rightPageIndex,
+            pagePaths[pair.rightPageIndex],
+            totalPages,
+            "right",
+          )
+        : createSpreadSpacer();
 
-    const content = document.createElement("article");
-    content.className = "page__content";
-    content.setAttribute("drawable", "");
-
-    const slot = document.createElement("div");
-    slot.className = "page__svg-slot";
-    slot.dataset.svg = svgPath;
-
-    const badge = document.createElement("button");
-    badge.type = "button";
-    badge.className = "page__badge";
-    badge.setAttribute("aria-label", `Bookmark page ${pageNumber}`);
-    badge.textContent = `Page ${pageNumber} / ${totalPages}`;
-
-    content.append(slot, badge);
-    frame.append(content);
-    section.append(frame);
-    fragment.append(section);
+    spreadFrame.append(leftEl, rightEl);
+    spread.append(spreadFrame);
+    fragment.append(spread);
   }
 
   bookEl.append(fragment);

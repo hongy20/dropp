@@ -15,11 +15,14 @@ import {
   pointerYToConicContribution,
   smoothCurlControl,
   solveBaseConeParams,
+  solveSpreadBaseConeParams,
   solveVerticalCurlControlFromBase,
+  spreadCylKappaFromBase,
   turnOpacity,
 } from "./coneMath";
 import { createGeometrySync } from "./geometrySync";
 import { createFlatQuadMesh, createPlaneMesh } from "./planeGeometry";
+import { buildSpreadPairs, computeLandscapeSpreadRects } from "./spreadLayout";
 import { createPageTextureManager } from "./textures";
 import type { CanvasPaintEvent, DrawableCanvasElement, HtmlInCanvasWebGL2Context } from "./types";
 import {
@@ -149,6 +152,8 @@ export function initBookRenderer(
   const uMvp = gl.getUniformLocation(program, "u_mvp");
   const uModel = gl.getUniformLocation(program, "u_model");
   const uPageTex = gl.getUniformLocation(program, "u_pageTex");
+  const uBackPageTex = gl.getUniformLocation(program, "u_backPageTex");
+  const uHasBackTex = gl.getUniformLocation(program, "u_hasBackTex");
   const uOpacity = gl.getUniformLocation(program, "u_opacity");
   const uTheta = gl.getUniformLocation(program, "u_theta");
   const uAy = gl.getUniformLocation(program, "u_Ay");
@@ -167,14 +172,34 @@ export function initBookRenderer(
   const textureManager = createPageTextureManager(canvas, gl, pages);
   const geometrySync = createGeometrySync(canvas);
   const portraitMediaQuery = window.matchMedia("(orientation: portrait)");
+  const landscapeMediaQuery = window.matchMedia("(orientation: landscape)");
   const pageEntries = pages.map((content) => ({
     page: content.closest<HTMLElement>(".page") ?? content,
     frame: content.closest<HTMLElement>(".page__frame") ?? content,
     content,
   }));
+  const spreadEls = Array.from(book.querySelectorAll<HTMLElement>(".spread"));
+  const spreadEntries = buildSpreadPairs(pageEntries.length).map((pair, idx) => {
+    const spreadEl = spreadEls[idx];
+    const spreadFrameEl = spreadEl?.querySelector<HTMLElement>(".spread__frame") ?? spreadEl;
+    return {
+      spreadEl,
+      spreadFrameEl,
+      leftIdx: pair.leftPageIndex,
+      rightIdx: pair.rightPageIndex,
+    };
+  });
+
+  function isLandscapeSpreadActive(): boolean {
+    return landscapeMediaQuery.matches && spreadEntries.length > 0;
+  }
 
   function isVerticalLayoutActive(): boolean {
-    return document.body.dataset.layout === "vertical" && portraitMediaQuery.matches;
+    return (
+      !isLandscapeSpreadActive() &&
+      document.body.dataset.layout === "vertical" &&
+      portraitMediaQuery.matches
+    );
   }
 
   let lightPos: Vec3 = options?.lightPos ?? DEFAULT_LIGHT_POS;
@@ -204,7 +229,7 @@ export function initBookRenderer(
   let lightDirty = true;
   let zoomDirty = false;
   let zoomPan: ZoomPanState = IDENTITY_ZOOM_PAN;
-  let activeVisiblePageEl: HTMLElement | null = pageEntries[0]?.content ?? null;
+  let activeVisiblePageEls: HTMLElement[] = pageEntries[0] ? [pageEntries[0].content] : [];
   let touchPinchSessionActive = false;
   let zoomRasterTimer: number | null = null;
   const activePointers = new Map<number, { x: number; y: number; pointerType: string }>();
@@ -224,20 +249,28 @@ export function initBookRenderer(
   let wheelSnapTimer: number | null = null;
   let lastMode: ReaderMode | null = null;
   let lastIsVertical: boolean | null = null;
+  let lastIsLandscape: boolean | null = null;
   let lastLayoutSignature = "";
   let layoutCacheDirty = true;
   let cachedCanvasRect = new DOMRect(0, 0, 0, 0);
   let cachedSampleRect = new DOMRect(0, 0, 0, 0);
   let cachedCenteredRect = new DOMRect(0, 0, 0, 0);
+  let cachedLeftRect = new DOMRect(0, 0, 0, 0);
+  let cachedRightRect = new DOMRect(0, 0, 0, 0);
+  let cachedSpreadRect = new DOMRect(0, 0, 0, 0);
   let settleFramesRemaining = 0;
   let rafId: number | null = null;
   let disposed = false;
 
   const progressScratch = new Float64Array(pageEntries.length);
   const lastProgress = new Float64Array(pageEntries.length).fill(Number.NaN);
+  const spreadProgressScratch = new Float64Array(spreadEntries.length);
+  const lastSpreadProgress = new Float64Array(spreadEntries.length).fill(Number.NaN);
   const pageCssWidths = new Float64Array(pageEntries.length);
   const pageCssHeights = new Float64Array(pageEntries.length);
   const mvpScratch = new Float32Array(16);
+  const leftMvpScratch = new Float32Array(16);
+  const rightMvpScratch = new Float32Array(16);
   const vpZoomScratch = new Float32Array(16);
 
   function refreshLayoutMetrics(): void {
@@ -254,6 +287,14 @@ export function initBookRenderer(
         cachedSampleRect.width,
         cachedSampleRect.height,
       );
+      const spreadRects = computeLandscapeSpreadRects(
+        cachedCanvasRect,
+        cachedSampleRect.width,
+        cachedSampleRect.height,
+      );
+      cachedLeftRect = spreadRects.leftRect;
+      cachedRightRect = spreadRects.rightRect;
+      cachedSpreadRect = spreadRects.spreadRect;
       for (let i = 0; i < pageEntries.length; i += 1) {
         const cs = getComputedStyle(pageEntries[i].content);
         pageCssWidths[i] = parseFloat(cs.width);
@@ -262,6 +303,9 @@ export function initBookRenderer(
     } else {
       cachedSampleRect = new DOMRect(0, 0, 0, 0);
       cachedCenteredRect = new DOMRect(0, 0, 0, 0);
+      cachedLeftRect = new DOMRect(0, 0, 0, 0);
+      cachedRightRect = new DOMRect(0, 0, 0, 0);
+      cachedSpreadRect = new DOMRect(0, 0, 0, 0);
     }
     layoutCacheDirty = false;
   }
@@ -275,10 +319,17 @@ export function initBookRenderer(
     ) {
       refreshLayoutMetrics();
     }
+    const landscape = isLandscapeSpreadActive();
+    const contentWidth =
+      cachedSampleRect.width > 0
+        ? landscape
+          ? cachedSpreadRect.width
+          : cachedSampleRect.width
+        : cachedCanvasRect.width;
     return {
       viewportWidth: cachedCanvasRect.width,
       viewportHeight: cachedCanvasRect.height,
-      contentWidth: cachedSampleRect.width > 0 ? cachedSampleRect.width : cachedCanvasRect.width,
+      contentWidth,
       contentHeight:
         cachedSampleRect.height > 0 ? cachedSampleRect.height : cachedCanvasRect.height,
     };
@@ -330,6 +381,10 @@ export function initBookRenderer(
     gl.uniformMatrix4fv(uModel, false, model);
     gl.uniform1f(uOpacity, opacity);
     gl.uniform1f(uZBias, zBias);
+    gl.uniform1i(uHasBackTex, 0);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, texture);
     gl.drawElements(gl.TRIANGLES, flatMesh.indexCount, gl.UNSIGNED_SHORT, 0);
   }
@@ -345,6 +400,7 @@ export function initBookRenderer(
     conicContribution: number,
     cylKappaValue: number,
     zBias: number,
+    backTexture: WebGLTexture | null = null,
   ): void {
     gl.bindVertexArray(mesh.vao);
     gl.uniform1f(uIsFlat, 0);
@@ -357,7 +413,11 @@ export function initBookRenderer(
     gl.uniform1f(uConicContribution, conicContribution);
     gl.uniform1f(uCylKappa, cylKappaValue);
     gl.uniform1f(uZBias, zBias);
+    gl.uniform1i(uHasBackTex, backTexture ? 1 : 0);
+    gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, backTexture ?? texture);
     gl.drawElements(gl.TRIANGLES, mesh.indexCount, gl.UNSIGNED_SHORT, 0);
   }
 
@@ -388,15 +448,22 @@ export function initBookRenderer(
     }
 
     const mode = readActiveMode();
-    const isVertical = isVerticalLayoutActive();
+    const isLandscape = isLandscapeSpreadActive();
+    const isVertical = !isLandscape && isVerticalLayoutActive();
     const modeChanged = mode !== lastMode;
     const verticalChanged = isVertical !== lastIsVertical;
+    const orientationChanged = isLandscape !== lastIsLandscape;
+
+    if (orientationChanged) {
+      activeTurnPage = -1;
+    }
 
     if (
       layoutCacheDirty ||
       resizeDirty ||
       modeChanged ||
       verticalChanged ||
+      orientationChanged ||
       cachedCanvasRect.width <= 0 ||
       cachedCanvasRect.height <= 0 ||
       (pageEntries.length > 0 && (cachedSampleRect.width <= 0 || cachedSampleRect.height <= 0))
@@ -427,21 +494,38 @@ export function initBookRenderer(
     const dtMs = lastFrameTimestamp !== null ? now - lastFrameTimestamp : NOMINAL_FRAME_MS;
 
     let progressChanged = false;
-    for (let i = 0; i < pageEntries.length; i += 1) {
-      const p = readPageProgress(pageEntries[i].page);
-      progressScratch[i] = p;
-      if (Number.isNaN(lastProgress[i]) || Math.abs(p - lastProgress[i]) > PROGRESS_CHANGE_EPS) {
-        progressChanged = true;
+    if (isLandscape) {
+      for (let s = 0; s < spreadEntries.length; s += 1) {
+        const spreadEl = spreadEntries[s].spreadEl;
+        const p = spreadEl ? readPageProgress(spreadEl) : 0;
+        spreadProgressScratch[s] = p;
+        if (
+          Number.isNaN(lastSpreadProgress[s]) ||
+          Math.abs(p - lastSpreadProgress[s]) > PROGRESS_CHANGE_EPS
+        ) {
+          progressChanged = true;
+        }
+      }
+    } else {
+      for (let i = 0; i < pageEntries.length; i += 1) {
+        const p = readPageProgress(pageEntries[i].page);
+        progressScratch[i] = p;
+        if (Number.isNaN(lastProgress[i]) || Math.abs(p - lastProgress[i]) > PROGRESS_CHANGE_EPS) {
+          progressChanged = true;
+        }
       }
     }
+
+    const activeProgressArray = isLandscape ? spreadProgressScratch : progressScratch;
+    const turnItemCount = isLandscape ? spreadEntries.length : pageEntries.length;
 
     let settledIdx = -1;
     let turningIdx = -1;
     let underIdx = -1;
     let startedNewTurn = false;
     if (mode === "curl") {
-      for (let i = 0; i < pageEntries.length; i += 1) {
-        const p = progressScratch[i];
+      for (let i = 0; i < turnItemCount; i += 1) {
+        const p = activeProgressArray[i];
         if (Math.abs(p) <= EPS) {
           settledIdx = i;
         } else if (p > EPS && p < 1 - EPS) {
@@ -505,12 +589,39 @@ export function initBookRenderer(
       content: HTMLElement;
       rect: DOMRect;
       opacity: number;
+      spreadIndex: number;
     }> = [];
 
     if (mode === "curl") {
       const sampleRect = cachedSampleRect;
-      centeredRect = pageEntries.length > 0 ? cachedCenteredRect : null;
-      layoutSignature = `curl:${isVertical ? "v" : "h"}:${canvasRect.width.toFixed(1)}x${canvasRect.height.toFixed(1)}:${sampleRect.width.toFixed(2)}x${sampleRect.height.toFixed(2)}`;
+      centeredRect =
+        pageEntries.length > 0 ? (isLandscape ? cachedRightRect : cachedCenteredRect) : null;
+      layoutSignature = `curl:${isLandscape ? "ls" : isVertical ? "v" : "h"}:${canvasRect.width.toFixed(1)}x${canvasRect.height.toFixed(1)}:${sampleRect.width.toFixed(2)}x${sampleRect.height.toFixed(2)}`;
+    } else if (isLandscape) {
+      const sigParts: string[] = [mode, "ls"];
+      for (let s = 0; s < spreadEntries.length; s += 1) {
+        const spread = spreadEntries[s];
+        const opacity = spread.spreadFrameEl
+          ? parseFloat(getComputedStyle(spread.spreadFrameEl).opacity)
+          : 1;
+        if (opacity <= 0.001) {
+          continue;
+        }
+        for (const pageIdx of [spread.leftIdx, spread.rightIdx]) {
+          if (pageIdx === null) {
+            continue;
+          }
+          const { content, frame } = pageEntries[pageIdx];
+          const rect = frame.getBoundingClientRect();
+          if (rectsIntersect(rect, canvasRect)) {
+            flatVisiblePages.push({ index: pageIdx, content, rect, opacity, spreadIndex: s });
+            sigParts.push(
+              `${pageIdx}@${rect.left.toFixed(2)},${rect.top.toFixed(2)},${rect.width.toFixed(2)},${rect.height.toFixed(2)},${opacity.toFixed(3)}`,
+            );
+          }
+        }
+      }
+      layoutSignature = sigParts.join("|");
     } else {
       const sigParts: string[] = [mode, isVertical ? "v" : "h"];
       for (let i = 0; i < pageEntries.length; i += 1) {
@@ -518,7 +629,7 @@ export function initBookRenderer(
         const rect = frame.getBoundingClientRect();
         const opacity = parseFloat(getComputedStyle(frame).opacity);
         if (opacity > 0.001 && rectsIntersect(rect, canvasRect)) {
-          flatVisiblePages.push({ index: i, content, rect, opacity });
+          flatVisiblePages.push({ index: i, content, rect, opacity, spreadIndex: i });
           sigParts.push(
             `${i}@${rect.left.toFixed(2)},${rect.top.toFixed(2)},${rect.width.toFixed(2)},${rect.height.toFixed(2)},${opacity.toFixed(3)}`,
           );
@@ -533,13 +644,11 @@ export function initBookRenderer(
 
     if (mode === "curl" && turningIdx !== -1) {
       if (isPointerDragging && centeredRect && centeredRect.width > 0 && centeredRect.height > 0) {
-        baseCone = solveBaseConeParams(progressScratch[turningIdx], sweepLength, hingeSpan);
-        const solved = solveDragControl(
-          baseCone,
-          progressScratch[turningIdx],
-          centeredRect,
-          isVertical,
-        );
+        const turnProgress = activeProgressArray[turningIdx];
+        baseCone = isLandscape
+          ? solveSpreadBaseConeParams(turnProgress, sweepLength, hingeSpan)
+          : solveBaseConeParams(turnProgress, sweepLength, hingeSpan);
+        const solved = solveDragControl(baseCone, turnProgress, centeredRect, isVertical);
         targetConicContribution = solved.conicContribution;
         targetCornerBend = solved.cornerBend;
         if (startedNewTurn) {
@@ -582,6 +691,7 @@ export function initBookRenderer(
       lightDirty ||
       zoomDirty ||
       modeChanged ||
+      orientationChanged ||
       progressChanged ||
       conicChanged ||
       layoutChanged;
@@ -608,10 +718,15 @@ export function initBookRenderer(
     zoomDirty = false;
     lastMode = mode;
     lastIsVertical = isVertical;
+    lastIsLandscape = isLandscape;
     lastConicContribution = activeConicContribution;
     lastCornerBend = activeCornerBend;
     lastLayoutSignature = layoutSignature;
-    lastProgress.set(progressScratch);
+    if (isLandscape) {
+      lastSpreadProgress.set(spreadProgressScratch);
+    } else {
+      lastProgress.set(progressScratch);
+    }
 
     if (progressChanged || layoutChanged) {
       settleFramesRemaining = 2;
@@ -632,8 +747,8 @@ export function initBookRenderer(
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
     gl.useProgram(program);
-    gl.activeTexture(gl.TEXTURE0);
     gl.uniform1i(uPageTex, 0);
+    gl.uniform1i(uBackPageTex, 1);
     gl.uniform1f(uPageWidth, mesh.width);
     gl.uniform1f(uPageHeight, mesh.height);
     gl.uniform1f(uVertical, isVertical ? 1 : 0);
@@ -653,7 +768,136 @@ export function initBookRenderer(
       vpMatrix = vpZoomScratch;
     }
 
-    if (mode === "curl" && centeredRect) {
+    if (isLandscape && mode === "curl" && pageEntries.length > 0) {
+      const activeSpreadIdx =
+        settledIdx !== -1
+          ? settledIdx
+          : turningIdx !== -1 && (underIdx === -1 || spreadProgressScratch[turningIdx] < 0.5)
+            ? turningIdx
+            : underIdx;
+      const activeSpread = activeSpreadIdx !== -1 ? spreadEntries[activeSpreadIdx] : null;
+      const nextVisible: HTMLElement[] = [];
+
+      for (let i = 0; i < pageEntries.length; i += 1) {
+        const { content } = pageEntries[i];
+        if (activeSpread && i === activeSpread.leftIdx) {
+          geometrySync.syncPage(
+            content,
+            cachedLeftRect,
+            canvasRect,
+            pageCssWidths[i],
+            pageCssHeights[i],
+            zoomPan,
+          );
+          nextVisible.push(content);
+        } else if (activeSpread && i === activeSpread.rightIdx) {
+          geometrySync.syncPage(
+            content,
+            cachedRightRect,
+            canvasRect,
+            pageCssWidths[i],
+            pageCssHeights[i],
+            zoomPan,
+          );
+          nextVisible.push(content);
+        } else {
+          geometrySync.hideElement(content);
+        }
+      }
+      if (nextVisible.length > 0) {
+        activeVisiblePageEls = nextVisible;
+      }
+
+      const leftModel = createPageModelMatrix(cachedLeftRect, canvasRect, mesh.width, mesh.height);
+      const rightModel = createPageModelMatrix(
+        cachedRightRect,
+        canvasRect,
+        mesh.width,
+        mesh.height,
+      );
+      multiplyMat4(vpMatrix, leftModel, leftMvpScratch);
+      multiplyMat4(vpMatrix, rightModel, rightMvpScratch);
+
+      if ((isZoomed(zoomPan) || touchPinchSessionActive) && activeSpread) {
+        if (activeSpread.leftIdx !== null) {
+          const leftTex = textureManager.getTexture(pageEntries[activeSpread.leftIdx].content);
+          if (leftTex) {
+            drawFlatPageMesh(leftMvpScratch, leftModel, leftTex, 1, 0);
+          }
+        }
+        if (activeSpread.rightIdx !== null) {
+          const rightTex = textureManager.getTexture(pageEntries[activeSpread.rightIdx].content);
+          if (rightTex) {
+            drawFlatPageMesh(rightMvpScratch, rightModel, rightTex, 1, 0);
+          }
+        }
+      } else if (turningIdx !== -1 || underIdx !== -1) {
+        const outgoing =
+          turningIdx !== -1
+            ? spreadEntries[turningIdx]
+            : settledIdx !== -1
+              ? spreadEntries[settledIdx]
+              : null;
+        const incoming = underIdx !== -1 ? spreadEntries[underIdx] : null;
+
+        if (outgoing && outgoing.leftIdx !== null) {
+          const leftTex = textureManager.getTexture(pageEntries[outgoing.leftIdx].content);
+          if (leftTex) {
+            drawFlatPageMesh(leftMvpScratch, leftModel, leftTex, 1, -0.002);
+          }
+        }
+        if (incoming && incoming.rightIdx !== null) {
+          const rightTex = textureManager.getTexture(pageEntries[incoming.rightIdx].content);
+          if (rightTex) {
+            drawFlatPageMesh(rightMvpScratch, rightModel, rightTex, 1, -0.002);
+          }
+        }
+        if (turningIdx !== -1 && outgoing && outgoing.rightIdx !== null) {
+          const frontTex = textureManager.getTexture(pageEntries[outgoing.rightIdx].content);
+          const backTex =
+            incoming && incoming.leftIdx !== null
+              ? textureManager.getTexture(pageEntries[incoming.leftIdx].content)
+              : null;
+          if (frontTex) {
+            const p = spreadProgressScratch[turningIdx];
+            const resolvedBase = baseCone ?? solveSpreadBaseConeParams(p, sweepLength, hingeSpan);
+            const { theta, Ay, rho } = coneParamsFromBase(
+              resolvedBase,
+              p,
+              sweepLength,
+              activeCornerBend,
+            );
+            drawCurledPageMesh(
+              rightMvpScratch,
+              rightModel,
+              frontTex,
+              1,
+              theta,
+              Ay,
+              rho,
+              activeConicContribution,
+              spreadCylKappaFromBase(resolvedBase, p, hingeSpan),
+              0,
+              backTex,
+            );
+          }
+        }
+      } else if (settledIdx !== -1) {
+        const settledSpread = spreadEntries[settledIdx];
+        if (settledSpread.leftIdx !== null) {
+          const leftTex = textureManager.getTexture(pageEntries[settledSpread.leftIdx].content);
+          if (leftTex) {
+            drawFlatPageMesh(leftMvpScratch, leftModel, leftTex, 1, 0);
+          }
+        }
+        if (settledSpread.rightIdx !== null) {
+          const rightTex = textureManager.getTexture(pageEntries[settledSpread.rightIdx].content);
+          if (rightTex) {
+            drawFlatPageMesh(rightMvpScratch, rightModel, rightTex, 1, 0);
+          }
+        }
+      }
+    } else if (mode === "curl" && centeredRect) {
       const activeIdx =
         settledIdx !== -1
           ? settledIdx
@@ -661,7 +905,7 @@ export function initBookRenderer(
             ? turningIdx
             : underIdx;
       if (activeIdx !== -1) {
-        activeVisiblePageEl = pageEntries[activeIdx].content;
+        activeVisiblePageEls = [pageEntries[activeIdx].content];
       }
 
       for (let i = 0; i < pageEntries.length; i += 1) {
@@ -733,17 +977,22 @@ export function initBookRenderer(
         }
       }
     } else {
-      let closestEntry: HTMLElement | null = null;
+      let bestSpreadIndex = -1;
       let minAbsProgress = Number.POSITIVE_INFINITY;
       for (const entry of flatVisiblePages) {
-        const absP = Math.abs(progressScratch[entry.index]);
+        const absP = Math.abs(activeProgressArray[entry.spreadIndex]);
         if (absP < minAbsProgress) {
           minAbsProgress = absP;
-          closestEntry = entry.content;
+          bestSpreadIndex = entry.spreadIndex;
         }
       }
-      if (closestEntry) {
-        activeVisiblePageEl = closestEntry;
+      if (bestSpreadIndex !== -1) {
+        const closest = flatVisiblePages
+          .filter((entry) => entry.spreadIndex === bestSpreadIndex)
+          .map((entry) => entry.content);
+        if (closest.length > 0) {
+          activeVisiblePageEls = closest;
+        }
       }
 
       const visibleSet = new Set(flatVisiblePages.map((entry) => entry.index));
@@ -793,7 +1042,7 @@ export function initBookRenderer(
       paintEvent.changedElements,
       needsResizeTextureCheck,
       {
-        element: isZoomed(zoomPan) ? activeVisiblePageEl : null,
+        elements: isZoomed(zoomPan) ? activeVisiblePageEls : [],
         scale: zoomPan.scale,
       },
     );
@@ -813,7 +1062,7 @@ export function initBookRenderer(
     ) {
       refreshLayoutMetrics();
     }
-    return cachedCenteredRect;
+    return isLandscapeSpreadActive() ? cachedRightRect : cachedCenteredRect;
   }
 
   function solveDragControl(
@@ -854,14 +1103,25 @@ export function initBookRenderer(
 
   function beginDrag(clientX: number, clientY: number): void {
     const pageRect = getCenteredPageRect();
-    const vertical = isVerticalLayoutActive();
+    const landscape = isLandscapeSpreadActive();
+    const vertical = !landscape && isVerticalLayoutActive();
     isPointerDragging = true;
     grabStartClientX = clientX;
     grabStartClientY = clientY;
     activePointerClientX = clientX;
     activePointerClientY = clientY;
     grabNormX =
-      pageRect.width > 0 ? Math.min(1, Math.max(0, (clientX - pageRect.left) / pageRect.width)) : 1;
+      pageRect.width > 0
+        ? Math.min(
+            1,
+            Math.max(
+              0,
+              landscape
+                ? Math.abs(clientX - pageRect.left) / pageRect.width
+                : (clientX - pageRect.left) / pageRect.width,
+            ),
+          )
+        : 1;
     grabNormY =
       pageRect.height > 0
         ? Math.min(1, Math.max(0, 1 - (clientY - pageRect.top) / pageRect.height))
@@ -1307,6 +1567,7 @@ export function initBookRenderer(
   }
 
   function onOrientationChange(): void {
+    activeTurnPage = -1;
     pendingConicContribution = null;
     pendingCornerBend = 0;
     layoutCacheDirty = true;

@@ -29,8 +29,10 @@ import {
   pointerYToConicContribution,
   smoothCurlControl,
   solveBaseConeParams,
+  solveSpreadBaseConeParams,
   solveVerticalCurlControl,
   solveVerticalCurlControlFromBase,
+  spreadCylKappaFromBase,
   targetCreaseNorm,
   turnOpacity,
 } from "./coneMath";
@@ -1002,6 +1004,75 @@ describe("single-pass base cone helpers", () => {
           const ctrlStandalone = solveVerticalCurlControl(p, gx, gy, dy, w, h);
           expect(ctrlFromBase.conicContribution).toBe(ctrlStandalone.conicContribution);
           expect(ctrlFromBase.cornerBend).toBe(ctrlStandalone.cornerBend);
+        }
+      }
+    }
+  });
+});
+
+describe("landscape spread curl calibration", () => {
+  const grid = sampleGrid(10);
+
+  function spanSumNorm(deformFn: (px: number) => readonly [number, number, number]): number {
+    let minX = Number.POSITIVE_INFINITY;
+    let maxX = Number.NEGATIVE_INFINITY;
+    for (let i = 0; i <= 24; i += 1) {
+      const [vx] = deformFn((i / 24) * PAGE_ASPECT);
+      if (vx < minX) {
+        minX = vx;
+      }
+      if (vx > maxX) {
+        maxX = vx;
+      }
+    }
+    return (minX + maxX) / PAGE_ASPECT;
+  }
+
+  it("sweeps cone and cylinder edges linearly across [+1, -1] with valid invariants and monotonic rho", () => {
+    const start = solveSpreadBaseConeParams(0);
+    expect(start.theta).toBe(HALF_PI);
+    expect(start.rho).toBe(0);
+    expect(start.Ay).toBe(AY_START);
+    expect(spreadCylKappaFromBase(start, 0)).toBe(0);
+
+    const end = solveSpreadBaseConeParams(1);
+    expect(end.theta).toBe(HALF_PI);
+    expect(end.rho).toBe(Math.PI);
+    expect(end.Ay).toBeCloseTo(AY_END, 12);
+    expect(spreadCylKappaFromBase(end, 1)).toBe(0);
+
+    let prevRho = -1;
+    for (let i = 0; i <= 20; i += 1) {
+      const p = i / 20;
+      const base = solveSpreadBaseConeParams(p);
+      const kappa = spreadCylKappaFromBase(base, p);
+
+      expect(base.Ay).toBeLessThan(0);
+      expect(base.theta).toBeGreaterThan(THETA_MIN);
+      expect(base.theta).toBeLessThanOrEqual(HALF_PI);
+      expect(base.rho).toBeGreaterThanOrEqual(prevRho);
+      expect(base.rho).toBeLessThanOrEqual(Math.PI);
+      prevRho = base.rho;
+
+      const expectedNorm = 1 - 2 * p;
+      const coneNorm = spanSumNorm((px) =>
+        deformVertexCone(px, 0.5, base.theta, base.Ay, base.rho),
+      );
+      const cylNorm = spanSumNorm((px) => deformVertexCylinder(px, 0.5, kappa, base.rho));
+      expect(Math.abs(coneNorm - expectedNorm)).toBeLessThan(0.02);
+      expect(Math.abs(cylNorm - expectedNorm)).toBeLessThan(0.06);
+
+      for (const bend of [0, 0.5, 1]) {
+        const bent = coneParamsFromBase(base, p, PAGE_ASPECT, bend);
+        const sinTheta = Math.sin(bent.theta);
+        for (const [px, py] of grid) {
+          const R = Math.hypot(px, py - bent.Ay);
+          const alpha = Math.asin(Math.min(1, Math.max(-1, px / R)));
+          expect(alpha / sinTheta).toBeLessThan(Math.PI);
+          const [vx, vy, vz] = deformVertexCone(px, py, bent.theta, bent.Ay, bent.rho);
+          expect(Number.isFinite(vx)).toBe(true);
+          expect(Number.isFinite(vy)).toBe(true);
+          expect(Number.isFinite(vz)).toBe(true);
         }
       }
     }

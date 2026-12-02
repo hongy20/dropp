@@ -3,7 +3,7 @@ import type { DrawableCanvasElement, HtmlInCanvasWebGL2Context } from "./types";
 export const MAX_ZOOM_TEXTURE_DIM = 4096;
 
 export interface ZoomRasterTarget {
-  readonly element: HTMLElement | null;
+  readonly elements: ReadonlyArray<HTMLElement>;
   readonly scale: number;
 }
 
@@ -78,14 +78,17 @@ export function createPageTextureManager(
   return {
     syncOnPaint(changedElements, checkResize, zoomTarget) {
       const changedSet = new Set(changedElements ?? []);
+      const zoomSet =
+        zoomTarget && zoomTarget.scale > 1 && zoomTarget.elements.length > 0
+          ? new Set(zoomTarget.elements)
+          : null;
       let pixelStoreConfigured = false;
       let uploadedCount = 0;
 
       for (const el of pages) {
         let entry = entries.get(el);
         const isChanged = changedSet.has(el);
-        const desiredScale =
-          zoomTarget && zoomTarget.element === el && zoomTarget.scale > 1 ? zoomTarget.scale : 1;
+        const desiredScale = zoomSet?.has(el) ? (zoomTarget?.scale ?? 1) : 1;
         const zoomScaleChanged =
           entry !== undefined && Math.abs(entry.zoomScale - desiredScale) > 0.05;
         const needsCheck = !entry?.uploaded || isChanged || checkResize || zoomScaleChanged;
