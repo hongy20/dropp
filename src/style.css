@@ -99,7 +99,9 @@ body {
   transform: translateX(-50%);
   z-index: 10;
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: center;
   gap: 6px;
   width: max-content;
   max-width: calc(100vw - 24px);
@@ -123,11 +125,13 @@ body {
 .controls__back:visited,
 .controls__settings,
 .controls__settings:link,
-.controls__settings:visited {
+.controls__settings:visited,
+.controls__toggle {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   padding: 6px 12px;
+  border: 0;
   border-radius: 999px;
   background: transparent;
   font:
@@ -137,6 +141,7 @@ body {
   letter-spacing: 0.02em;
   color: rgba(246, 243, 236, 0.84);
   text-decoration: none;
+  white-space: nowrap;
   cursor: pointer;
   user-select: none;
   transition:
@@ -145,13 +150,25 @@ body {
 }
 
 .controls__back:hover,
-.controls__settings:hover {
+.controls__settings:hover,
+.controls__toggle:hover:not(:disabled) {
   background: rgba(253, 251, 247, 0.12);
   color: #ffffff;
 }
 
+.controls__toggle[aria-pressed="true"] {
+  background: rgba(253, 251, 247, 0.22);
+  color: #ffffff;
+}
+
+.controls__toggle:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .controls__back:focus-visible,
-.controls__settings:focus-visible {
+.controls__settings:focus-visible,
+.controls__toggle:focus-visible {
   outline: 2px solid #fdfbf7;
   outline-offset: 2px;
 }

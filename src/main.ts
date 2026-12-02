@@ -1,7 +1,8 @@
 import "./style.css";
 import { type BookManifest, getBookPagePaths, resolveBook } from "./books/catalog";
 import { detectHtmlInCanvas, showUnsupportedMessage } from "./gl/featureDetect";
-import { initBookRenderer } from "./gl/renderer";
+import { createMotionLightingController } from "./gl/motionLighting";
+import { DEFAULT_LIGHT_POS, initBookRenderer } from "./gl/renderer";
 import { buildSpreadPairs } from "./gl/spreadLayout";
 import { readSettings } from "./settingsStore";
 import { mountInlineSvgs } from "./svgLoader";
@@ -139,10 +140,19 @@ function populateBookPages(bookEl: HTMLElement, manifest: BookManifest): void {
   bookEl.append(fragment);
 }
 
+function disableMotionButton(): void {
+  const motionButton = document.getElementById("controls-motion-light");
+  if (motionButton instanceof HTMLButtonElement) {
+    motionButton.disabled = true;
+    motionButton.setAttribute("aria-pressed", "false");
+  }
+}
+
 const requestedBookId = new URLSearchParams(window.location.search).get("book");
 const manifest = resolveBook(requestedBookId);
 
 if (!manifest) {
+  disableMotionButton();
   showBookNotFound(requestedBookId);
 } else {
   document.title = `${manifest.title} — Dropp`;
@@ -159,9 +169,34 @@ if (!manifest) {
     if (pages.length > 0) {
       const result = detectHtmlInCanvas(canvas);
       if (!result.supported) {
+        disableMotionButton();
         showUnsupportedMessage(result.missing);
       } else {
-        initBookRenderer(result.canvas, result.gl, book, pages);
+        const renderer = initBookRenderer(result.canvas, result.gl, book, pages);
+        const motionButton = document.getElementById("controls-motion-light");
+        if (motionButton instanceof HTMLButtonElement) {
+          const motionLighting = createMotionLightingController({
+            baseLightPos: DEFAULT_LIGHT_POS,
+            onLightPos: (pos) => renderer.setLightPos(pos),
+          });
+          if (!motionLighting.isSupported) {
+            motionButton.disabled = true;
+            motionButton.title = "Motion sensors are unavailable in this browser";
+          } else {
+            motionButton.addEventListener("click", () => {
+              void motionLighting.toggle().then((enabled) => {
+                motionButton.setAttribute("aria-pressed", String(enabled));
+              });
+            });
+            window.addEventListener(
+              "pagehide",
+              () => {
+                motionLighting.dispose();
+              },
+              { once: true },
+            );
+          }
+        }
         const slots = Array.from(book.querySelectorAll<HTMLElement>(".page__svg-slot[data-svg]"));
         void mountInlineSvgs(slots, {
           onPageMounted: () => {
@@ -169,6 +204,10 @@ if (!manifest) {
           },
         });
       }
+    } else {
+      disableMotionButton();
     }
+  } else {
+    disableMotionButton();
   }
 }
