@@ -10,7 +10,7 @@
 
 ## 3. Verification
 
-- [ ] 3.1 Verify in Chrome that zooming in locks page turning, panning clamps cleanly around visible page bounds, zooming out near `1` snaps to `1` and re-enables page turns, native browser zoom is suppressed on `reader.html` only, and SVG links/badges stay clickable when zoomed; run `npm run lint`, `npm run format:check`, `npm test`, and `npm run build` and confirm all exit `0`.
+- [x] 3.1 Verify in Chrome that zooming in locks page turning, panning clamps cleanly around visible page bounds, zooming out near `1` snaps to `1` and re-enables page turns, native browser zoom is suppressed on `reader.html` only, and SVG links/badges stay clickable when zoomed; run `npm run lint`, `npm run format:check`, `npm test`, and `npm run build` and confirm all exit `0`.
 
 ## Workflow follow-up
 
