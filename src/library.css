@@ -139,7 +139,7 @@ body {
   z-index: 1;
   pointer-events: none;
   opacity: 1;
-  background: radial-gradient(ellipse at 50% 30%, rgba(14, 7, 2, 0.54), rgba(8, 4, 1, 0.76));
+  background: radial-gradient(ellipse at 50% 30%, rgba(14, 7, 2, 0.38), rgba(8, 4, 1, 0.58));
 }
 
 .shelf {
@@ -236,7 +236,7 @@ body {
   color: inherit;
   text-decoration: none;
   border-radius: 6px;
-  filter: brightness(0.32) contrast(1.06) saturate(0.72);
+  filter: brightness(0.48) contrast(1.04) saturate(0.82);
 }
 
 /* Front-overlaid overhead spotlight cone (illuminated on hover / focus-visible) */

@@ -21,7 +21,7 @@ See [proposal.md](proposal.md) for motivation. Currently, [library.css](../../..
 ## Decisions
 
 1. **Dark-by-default resting state on `.cabinet::after` and `.book-card`**
-   - **Decision**: Render `.cabinet::after` (`z-index: 1`, `opacity: 1`) permanently as a dark-room ambient veil and apply resting low-light dimming (`filter: brightness(0.32) contrast(1.06) saturate(0.72)`) directly to `.book-card`, restoring full brightness (`filter: brightness(1.04) contrast(1.02) saturate(1.04)`) on `.book-card:hover, .book-card:focus-visible`.
+   - **Decision**: Render `.cabinet::after` (`z-index: 1`, `opacity: 1`) permanently as a dark-room ambient veil and apply resting low-light dimming (`filter: brightness(0.48) contrast(1.04) saturate(0.82)`) directly to `.book-card`, restoring full brightness (`filter: brightness(1.04) contrast(1.02) saturate(1.04)`) on `.book-card:hover, .book-card:focus-visible`.
    - **Rationale**: Eliminates the jarring flash when hovering switches the whole shelf from bright to dark, keeps `.shelf__item::after` shelf boards intact without per-item `opacity`/`filter`, and lets the active spotlight beam pop naturally out of the resting gallery dark.
    - **Alternatives considered**: Bright resting state with `:has()` sibling darkening (feels jumpy on hover entry/exit).
 
