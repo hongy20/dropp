@@ -29,9 +29,9 @@ See [proposal.md](proposal.md) for motivation. Currently, [library.css](../../..
    - **Decision**: Render `.book-card::before` at `z-index: 4` (`pointer-events: none`, `mix-blend-mode: screen`, `filter: blur(12px)`) across wide bounds (`left: -64%; right: -64%; top: -54px`) combining a soft top-aperture `radial-gradient` and a wide-angle `conic-gradient` (`108deg` cone originating at `50% -26%`) masked vertically and horizontally via `mask-composite: intersect`, paired with a wider blurred ledge bounce on `.book-card::after`.
    - **Rationale**: Originating the cone well above the card with `blur(12px)` and intersecting vertical/horizontal fade masks produces a realistic overhead lamp spread with a soft top opening and zero sharp edges.
 
-3. **Stationary books without vertical lift**
-   - **Decision**: Remove `transform: translateY(...)` and `transform` transitions completely so hovered/focused books remain seated on the shelf board, highlighted purely by illumination, spotlight beam, ledge bounce, and deeper shadow (with opacity/filter/shadow transitions gated by `prefers-reduced-motion: no-preference`).
-   - **Rationale**: Prevents distracting physical "jumping" on hover while keeping `prefers-reduced-motion: reduce` instantly responsive.
+3. **Stationary leaned-back books without vertical lift**
+   - **Decision**: Apply a static `transform: perspective(640px) rotateX(10deg)` anchored at `transform-origin: 50% 100%` on `.book-card__cover` paired with a bottom rim and shelf-contact shadow so books rest forward on the oak ledge and lean back against the wall, while keeping `transform` completely static on hover/focus (no `translateY` lift or transition).
+   - **Rationale**: Gives the shelf physical 3D depth without distracting physical "jumping" on hover while keeping `prefers-reduced-motion: reduce` instantly responsive.
 
 ## Risks / Trade-offs
 
