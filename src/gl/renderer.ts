@@ -54,6 +54,8 @@ export interface BookRendererOptions {
 export interface BookRendererHandle {
   setLightPos(pos: Vec3): void;
   getLightPos(): Vec3;
+  resetZoom(): void;
+  requestSync(): void;
   dispose(): void;
 }
 
@@ -1748,6 +1750,29 @@ export function initBookRenderer(
 
     getLightPos() {
       return lightPos;
+    },
+
+    resetZoom() {
+      touchPinchSessionActive = false;
+      wasPinchGesture = false;
+      activePointers.clear();
+      pinchPrevDistance = 0;
+      if (wheelSnapTimer !== null) {
+        window.clearTimeout(wheelSnapTimer);
+        wheelSnapTimer = null;
+      }
+      if (isZoomed(zoomPan)) {
+        setZoomPan(IDENTITY_ZOOM_PAN);
+        scheduleZoomTextureRefresh(true);
+      } else {
+        syncBookZoomClass();
+      }
+    },
+
+    requestSync() {
+      layoutCacheDirty = true;
+      canvas.requestPaint?.();
+      scheduleRender();
     },
 
     dispose() {

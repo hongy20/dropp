@@ -104,6 +104,80 @@
           </div>
         </fieldset>
 
+        <fieldset class="setting-group">
+          <legend class="setting-group__legend">Reading theme</legend>
+          <p class="setting-group__intro">
+            Choose the backdrop surround color behind the book pages.
+          </p>
+
+          <div class="setting-options">
+            <label class="setting-option" data-option="theme-dark">
+              <input type="radio" name="theme" value="dark" aria-describedby="theme-dark-desc" />
+              <span class="setting-option__body">
+                <span class="setting-option__title">
+                  <span class="theme-swatch theme-swatch--dark" aria-hidden="true"></span>
+                  Dark
+                </span>
+                <span id="theme-dark-desc" class="setting-option__desc">
+                  Deep charcoal backdrop for comfortable low-light reading.
+                </span>
+              </span>
+            </label>
+
+            <label class="setting-option" data-option="theme-sepia">
+              <input type="radio" name="theme" value="sepia" aria-describedby="theme-sepia-desc" />
+              <span class="setting-option__body">
+                <span class="setting-option__title">
+                  <span class="theme-swatch theme-swatch--sepia" aria-hidden="true"></span>
+                  Sepia
+                </span>
+                <span id="theme-sepia-desc" class="setting-option__desc">
+                  Warm parchment surround evoking classic print paper.
+                </span>
+              </span>
+            </label>
+
+            <label class="setting-option" data-option="theme-light">
+              <input type="radio" name="theme" value="light" aria-describedby="theme-light-desc" />
+              <span class="setting-option__body">
+                <span class="setting-option__title">
+                  <span class="theme-swatch theme-swatch--light" aria-hidden="true"></span>
+                  Light
+                </span>
+                <span id="theme-light-desc" class="setting-option__desc">
+                  Clean daylight paper gray for bright environments.
+                </span>
+              </span>
+            </label>
+          </div>
+        </fieldset>
+
+        <fieldset class="setting-group">
+          <legend class="setting-group__legend">Motion lighting</legend>
+          <p class="setting-group__intro">
+            Use device tilt sensors to shift 3D page-curl shading dynamically.
+          </p>
+
+          <div class="setting-options">
+            <label class="setting-option" data-option="motion-lighting">
+              <input
+                id="setting-motion-lighting"
+                type="checkbox"
+                name="motionLighting"
+                aria-describedby="motion-lighting-desc"
+              />
+              <span class="setting-option__body">
+                <span class="setting-option__title">Motion light</span>
+                <span id="motion-lighting-desc" class="setting-option__desc">
+                  Maps device tilt to the 3D Curl light source (falls back silently when
+                  unavailable).
+                </span>
+                <span id="motion-lighting-reason" class="setting-option__reason" hidden></span>
+              </span>
+            </label>
+          </div>
+        </fieldset>
+
         <p id="settings-status" class="settings-status" role="status" aria-live="polite"></p>
       </form>
     </main>

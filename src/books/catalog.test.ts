@@ -3,8 +3,8 @@ import { resolveSvgUrl } from "../svgLoader";
 import { BOOKS, getBookPagePaths, resolveBook } from "./catalog";
 
 describe("BOOKS catalog", () => {
-  it("contains the default Málaga brochure and The Daily Prophet showcase book", () => {
-    expect(BOOKS.length).toBeGreaterThanOrEqual(2);
+  it("contains Málaga, The Daily Prophet, and Celestia showcase books", () => {
+    expect(BOOKS.length).toBeGreaterThanOrEqual(3);
     expect(BOOKS[0]).toEqual({
       id: "malaga",
       title: "Málaga",
@@ -23,6 +23,15 @@ describe("BOOKS catalog", () => {
       basePath: "books/daily-prophet",
       coverPath: "books/daily-prophet/page_1.svg",
     });
+    expect(BOOKS[2]).toEqual({
+      id: "celestia",
+      title: "Celestia",
+      subtitle: "A Kinetic Star Atlas",
+      pageCount: 6,
+      aspectRatio: "1000 / 1414",
+      basePath: "books/celestia",
+      coverPath: "books/celestia/page_1.svg",
+    });
   });
 });
 
@@ -30,6 +39,7 @@ describe("resolveBook", () => {
   it("resolves a known book by ID", () => {
     expect(resolveBook("malaga")).toEqual(BOOKS[0]);
     expect(resolveBook("daily-prophet")).toEqual(BOOKS[1]);
+    expect(resolveBook("celestia")).toEqual(BOOKS[2]);
   });
 
   it("defaults to the first catalog entry when ID is omitted or empty", () => {
@@ -62,6 +72,19 @@ describe("getBookPagePaths", () => {
       "books/daily-prophet/page_2.svg",
       "books/daily-prophet/page_3.svg",
       "books/daily-prophet/page_4.svg",
+    ]);
+  });
+
+  it("builds 1..N relative SVG paths for Celestia", () => {
+    const celestia = resolveBook("celestia");
+    expect(celestia).toBeDefined();
+    expect(getBookPagePaths(celestia!)).toEqual([
+      "books/celestia/page_1.svg",
+      "books/celestia/page_2.svg",
+      "books/celestia/page_3.svg",
+      "books/celestia/page_4.svg",
+      "books/celestia/page_5.svg",
+      "books/celestia/page_6.svg",
     ]);
   });
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  PAGE_INDICATOR_BOOKMARKED_CLASS,
   PAGE_INDICATOR_IDLE_CLASS,
   PAGE_INDICATOR_IDLE_MS,
   createPageIndicatorController,
@@ -108,5 +109,58 @@ describe("createPageIndicatorController", () => {
     expect(clock.activeCount()).toBe(0);
     clock.stepBy(5000);
     expect(classes.has(PAGE_INDICATOR_IDLE_CLASS)).toBe(false);
+  });
+
+  it("supports bookmarked state, separate label/live targets, and pausing idle auto-fade while popover is open", () => {
+    const clock = createFakeClock();
+    const classes = new Set<string>();
+    const element = {
+      textContent: null as string | null,
+      classList: {
+        toggle(token: string, force?: boolean) {
+          if (force === undefined) {
+            if (classes.has(token)) classes.delete(token);
+            else classes.add(token);
+          } else if (force) {
+            classes.add(token);
+          } else {
+            classes.delete(token);
+          }
+        },
+      },
+    };
+    const labelElement = { textContent: null as string | null };
+    const liveElement = { textContent: null as string | null };
+
+    const controller = createPageIndicatorController({
+      element,
+      labelElement,
+      liveElement,
+      totalPages: 18,
+      setTimeoutFn: clock.setTimeoutFn,
+      clearTimeoutFn: clock.clearTimeoutFn,
+    });
+
+    controller.updatePages([5]);
+    expect(labelElement.textContent).toBe("Page 5 / 18");
+    expect(liveElement.textContent).toBe("Page 5 / 18");
+    expect(element.textContent).toBeNull();
+
+    controller.setBookmarked(true);
+    expect(classes.has(PAGE_INDICATOR_BOOKMARKED_CLASS)).toBe(true);
+    controller.setBookmarked(false);
+    expect(classes.has(PAGE_INDICATOR_BOOKMARKED_CLASS)).toBe(false);
+
+    controller.setPaused(true);
+    clock.stepBy(PAGE_INDICATOR_IDLE_MS * 3);
+    expect(classes.has(PAGE_INDICATOR_IDLE_CLASS)).toBe(false);
+
+    controller.setPaused(false);
+    clock.stepBy(PAGE_INDICATOR_IDLE_MS - 10);
+    expect(classes.has(PAGE_INDICATOR_IDLE_CLASS)).toBe(false);
+    clock.stepBy(10);
+    expect(classes.has(PAGE_INDICATOR_IDLE_CLASS)).toBe(true);
+
+    controller.dispose();
   });
 });

@@ -1,5 +1,6 @@
 import "./library.css";
 import { BOOKS, type BookManifest } from "./books/catalog";
+import { computeProgressRatio, readBookProgress } from "./readingStore";
 import { resolveSvgUrl } from "./svgLoader";
 
 function createBookCard(book: BookManifest): HTMLLIElement {
@@ -35,12 +36,39 @@ function createBookCard(book: BookManifest): HTMLLIElement {
     meta.append(subtitle);
   }
 
+  const progress = readBookProgress(book.id, book.pageCount);
   const pages = document.createElement("p");
   pages.className = "book-card__pages";
-  pages.textContent = `${book.pageCount} ${book.pageCount === 1 ? "page" : "pages"}`;
+  if (progress) {
+    pages.textContent =
+      progress.lastPage >= book.pageCount
+        ? "Finished"
+        : `Page ${progress.lastPage} / ${book.pageCount}`;
+  } else {
+    pages.textContent = `${book.pageCount} ${book.pageCount === 1 ? "page" : "pages"}`;
+  }
   meta.append(pages);
 
   cover.append(img, meta);
+
+  if (progress) {
+    const ratio = computeProgressRatio(progress.lastPage, book.pageCount);
+    const bar = document.createElement("div");
+    bar.className = "book-card__progress";
+    bar.setAttribute("role", "progressbar");
+    bar.setAttribute("aria-label", `${book.title} reading progress`);
+    bar.setAttribute("aria-valuemin", "0");
+    bar.setAttribute("aria-valuemax", String(book.pageCount));
+    bar.setAttribute("aria-valuenow", String(progress.lastPage));
+
+    const fill = document.createElement("span");
+    fill.className = "book-card__progress-fill";
+    fill.style.width = `${Math.round(ratio * 100)}%`;
+
+    bar.append(fill);
+    cover.append(bar);
+  }
+
   link.append(cover);
   item.append(link);
   return item;

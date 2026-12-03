@@ -1,5 +1,6 @@
 export const PAGE_INDICATOR_IDLE_MS = 2500;
 export const PAGE_INDICATOR_IDLE_CLASS = "page-indicator--idle";
+export const PAGE_INDICATOR_BOOKMARKED_CLASS = "page-indicator--bookmarked";
 
 export interface PageIndicatorElementLike {
   textContent: string | null;
@@ -8,8 +9,14 @@ export interface PageIndicatorElementLike {
   };
 }
 
+export interface PageIndicatorTextElementLike {
+  textContent: string | null;
+}
+
 export interface PageIndicatorControllerOptions {
   readonly element: PageIndicatorElementLike;
+  readonly labelElement?: PageIndicatorTextElementLike | null;
+  readonly liveElement?: PageIndicatorTextElementLike | null;
   readonly totalPages: number;
   readonly idleMs?: number;
   readonly setTimeoutFn?: (callback: () => void, delayMs: number) => number;
@@ -18,6 +25,8 @@ export interface PageIndicatorControllerOptions {
 
 export interface PageIndicatorController {
   updatePages(pageNumbers: ReadonlyArray<number>): void;
+  setBookmarked(bookmarked: boolean): void;
+  setPaused(paused: boolean): void;
   reveal(): void;
   dispose(): void;
 }
@@ -55,7 +64,7 @@ export function formatPageIndicator(
 export function createPageIndicatorController(
   options: PageIndicatorControllerOptions,
 ): PageIndicatorController {
-  const { element, totalPages } = options;
+  const { element, labelElement, liveElement, totalPages } = options;
   const idleMs =
     options.idleMs !== undefined && Number.isFinite(options.idleMs) && options.idleMs > 0
       ? options.idleMs
@@ -64,6 +73,7 @@ export function createPageIndicatorController(
   const clearTimeoutFn = options.clearTimeoutFn ?? ((id) => window.clearTimeout(id));
 
   let timerId: number | null = null;
+  let paused = false;
   let disposed = false;
 
   function clearTimer(): void {
@@ -79,9 +89,12 @@ export function createPageIndicatorController(
     }
     element.classList.toggle(PAGE_INDICATOR_IDLE_CLASS, false);
     clearTimer();
+    if (paused) {
+      return;
+    }
     timerId = setTimeoutFn(() => {
       timerId = null;
-      if (!disposed) {
+      if (!disposed && !paused) {
         element.classList.toggle(PAGE_INDICATOR_IDLE_CLASS, true);
       }
     }, idleMs);
@@ -94,7 +107,32 @@ export function createPageIndicatorController(
       }
       const label = formatPageIndicator(pageNumbers, totalPages);
       if (label.length > 0) {
-        element.textContent = label;
+        if (labelElement) {
+          labelElement.textContent = label;
+        } else {
+          element.textContent = label;
+        }
+        if (liveElement) {
+          liveElement.textContent = label;
+        }
+        reveal();
+      }
+    },
+    setBookmarked(bookmarked) {
+      if (disposed) {
+        return;
+      }
+      element.classList.toggle(PAGE_INDICATOR_BOOKMARKED_CLASS, bookmarked);
+    },
+    setPaused(nextPaused) {
+      if (disposed) {
+        return;
+      }
+      paused = nextPaused;
+      if (paused) {
+        element.classList.toggle(PAGE_INDICATOR_IDLE_CLASS, false);
+        clearTimer();
+      } else {
         reveal();
       }
     },

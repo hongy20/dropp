@@ -2,13 +2,13 @@
 
 ## Why
 
-The wooden bookshelf spotlight in `src/library.css` currently renders a rectangular glow behind `.book-card` (`z-index: -1`) and only lightly fades sibling covers (`opacity: 0.72`). Instead of reading as a focused overhead spotlight illuminating one book in a darkened gallery bay, the box boundaries show around the card and unlit sibling books remain too bright.
+The wooden bookshelf spotlight in `src/library.css` should present a moody, dark gallery resting ambiance by default—rather than brightly lighting all books until hover—and illuminate only the hovered or keyboard-focused book with a wide, soft-topped overhead spotlight beam without making the book jump vertically.
 
 ## What Changes
 
-- Rework the pure-CSS hover and keyboard `:focus-visible` spotlight on `index.html` into an overhead triangular light beam overlaid **on top of** the active book cover (`pointer-events: none`) with a smooth top-to-bottom warm gradient and warm bounce highlight onto the honey-oak shelf ledge beneath it.
-- Plunge all non-selected sibling books on the shelf into dramatic darkness while a book is hovered or focused so only the lit book stands out from the dark, without dimming `.shelf__item` shelf boards or shifting layout.
-- Preserve the comfortable full-lit resting state when no book is hovered or focused, keyboard focus visibility, metadata legibility, zero JS, zero external assets, and `prefers-reduced-motion` support.
+- Set the bookshelf resting state on `index.html` to a dark-room gallery ambiance by default (`.cabinet` ambient darkening veil and dimmed `.book-card` covers while preserving recognizability and shelf board continuity).
+- Rework the pure-CSS hover and keyboard `:focus-visible` spotlight on `index.html` into a wide, soft-topped overhead volumetric light beam overlaid **on top of** the active book cover (`pointer-events: none`, blurred feathered top aperture and penumbra, zero sharp apex or rectangular clip lines), paired with full cover illumination and a warm bounce highlight onto the honey-oak shelf ledge beneath it.
+- Keep all books stationary on hover and focus (remove vertical cover lift/jump transforms; illumination and spotlight alone highlight the selected book), while preserving keyboard focus visibility, metadata legibility, zero JS, zero external assets, and `prefers-reduced-motion` support.
 - **Out of scope**: JavaScript pointer-tracking spotlights, external image textures, reading progress overlays, and reader controls.
 
 ## Capabilities

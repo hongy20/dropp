@@ -1,9 +1,12 @@
 export type TransitionMode = "slide" | "stack" | "curl";
 export type PortraitLayout = "horizontal" | "vertical";
+export type ReaderTheme = "dark" | "sepia" | "light";
 
 export interface ReaderSettings {
   readonly mode: TransitionMode;
   readonly portraitLayout: PortraitLayout;
+  readonly theme: ReaderTheme;
+  readonly motionLighting: boolean;
 }
 
 export type StorageLike = Pick<Storage, "getItem" | "setItem">;
@@ -12,6 +15,7 @@ export interface SettingsCapabilityProbes {
   readonly supportsViewTimeline: boolean;
   readonly supportsHtmlInCanvas: boolean;
   readonly isPortrait: boolean;
+  readonly supportsOrientation: boolean;
   readonly missingHtmlInCanvas?: readonly string[];
 }
 
@@ -23,6 +27,7 @@ export interface OptionCapability {
 export interface SettingsCapabilities {
   readonly mode: Record<TransitionMode, OptionCapability>;
   readonly portraitLayout: Record<PortraitLayout, OptionCapability>;
+  readonly motionLighting: OptionCapability;
 }
 
 export const SETTINGS_STORAGE_KEY = "dropp:reader-settings";
@@ -30,6 +35,8 @@ export const SETTINGS_STORAGE_KEY = "dropp:reader-settings";
 export const DEFAULT_SETTINGS: ReaderSettings = {
   mode: "slide",
   portraitLayout: "horizontal",
+  theme: "dark",
+  motionLighting: false,
 };
 
 function isTransitionMode(value: unknown): value is TransitionMode {
@@ -38,6 +45,10 @@ function isTransitionMode(value: unknown): value is TransitionMode {
 
 function isPortraitLayout(value: unknown): value is PortraitLayout {
   return value === "horizontal" || value === "vertical";
+}
+
+function isReaderTheme(value: unknown): value is ReaderTheme {
+  return value === "dark" || value === "sepia" || value === "light";
 }
 
 function resolveStorage(storage?: StorageLike | null): StorageLike | null {
@@ -77,6 +88,11 @@ export function readSettings(storage?: StorageLike | null): ReaderSettings {
       portraitLayout: isPortraitLayout(record.portraitLayout)
         ? record.portraitLayout
         : DEFAULT_SETTINGS.portraitLayout,
+      theme: isReaderTheme(record.theme) ? record.theme : DEFAULT_SETTINGS.theme,
+      motionLighting:
+        typeof record.motionLighting === "boolean"
+          ? record.motionLighting
+          : DEFAULT_SETTINGS.motionLighting,
     };
   } catch {
     return { ...DEFAULT_SETTINGS };
@@ -96,6 +112,9 @@ export function writeSettings(
     portraitLayout: isPortraitLayout(partial.portraitLayout)
       ? partial.portraitLayout
       : current.portraitLayout,
+    theme: isReaderTheme(partial.theme) ? partial.theme : current.theme,
+    motionLighting:
+      typeof partial.motionLighting === "boolean" ? partial.motionLighting : current.motionLighting,
   };
 
   const target = resolveStorage(storage);
@@ -167,6 +186,15 @@ export function evaluateSettingsCapabilities(
     ? "Inactive in landscape: vertical page layout applies only in portrait single-page mode."
     : null;
 
+  let motionReason: string | null = null;
+  if (!probes.supportsOrientation) {
+    motionReason =
+      "Unavailable: DeviceOrientationEvent motion sensors are not supported in this browser.";
+  } else if (curlReason !== null) {
+    motionReason =
+      "Unavailable: motion lighting applies only in 3D Curl mode (HTML-in-Canvas + WebGL2 + view()).";
+  }
+
   return {
     mode: {
       slide: { disabled: false, reason: null },
@@ -176,6 +204,10 @@ export function evaluateSettingsCapabilities(
     portraitLayout: {
       horizontal: { disabled: false, reason: null },
       vertical: { disabled: verticalDisabled, reason: verticalReason },
+    },
+    motionLighting: {
+      disabled: motionReason !== null,
+      reason: motionReason,
     },
   };
 }
