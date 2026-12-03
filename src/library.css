@@ -131,19 +131,15 @@ body {
   box-shadow: inset 0 16px 28px rgba(38, 16, 2, 0.45);
 }
 
-/* Ambient dark-room veil activated when a book is hovered or focused */
+/* Ambient dark-room gallery veil (dark by default) */
 .cabinet::after {
   content: "";
   position: absolute;
   inset: 0;
   z-index: 1;
   pointer-events: none;
-  opacity: 0;
-  background: radial-gradient(ellipse at 50% 35%, rgba(16, 8, 2, 0.42), rgba(10, 5, 1, 0.68));
-}
-
-.cabinet:has(.book-card:hover, .book-card:focus-visible)::after {
   opacity: 1;
+  background: radial-gradient(ellipse at 50% 30%, rgba(14, 7, 2, 0.54), rgba(8, 4, 1, 0.76));
 }
 
 .shelf {
@@ -240,50 +236,71 @@ body {
   color: inherit;
   text-decoration: none;
   border-radius: 6px;
+  filter: brightness(0.32) contrast(1.06) saturate(0.72);
 }
 
-/* Front-overlaid overhead triangular warm spotlight beam (illuminated on hover / focus-visible) */
+/* Front-overlaid wide, soft-topped overhead gallery spotlight beam (illuminated on hover / focus-visible) */
 .book-card::before {
   content: "";
   position: absolute;
-  top: -42px;
-  bottom: calc(var(--shelf-board-h) - 12px);
-  left: -36%;
-  right: -36%;
+  top: -54px;
+  bottom: calc(var(--shelf-board-h) - 18px);
+  left: -64%;
+  right: -64%;
   z-index: 4;
   pointer-events: none;
   opacity: 0;
   mix-blend-mode: screen;
-  background: conic-gradient(
-    from 154deg at 50% 0%,
-    transparent 0deg,
-    rgba(255, 240, 198, 0.08) 10deg,
-    rgba(255, 246, 218, 0.34) 22deg,
-    rgba(255, 250, 232, 0.42) 26deg,
-    rgba(255, 246, 218, 0.34) 30deg,
-    rgba(255, 240, 198, 0.08) 42deg,
-    transparent 52deg
-  );
-  mask-image: linear-gradient(
-    180deg,
-    rgba(0, 0, 0, 0.92) 0%,
-    rgba(0, 0, 0, 0.72) 48%,
-    rgba(0, 0, 0, 0.3) 82%,
-    rgba(0, 0, 0, 0) 100%
-  );
+  filter: blur(12px);
+  background:
+    radial-gradient(
+      ellipse 42% 18% at 50% 6%,
+      rgba(255, 250, 230, 0.56) 0%,
+      rgba(255, 236, 188, 0.24) 55%,
+      transparent 100%
+    ),
+    conic-gradient(
+      from 126deg at 50% -26%,
+      transparent 0deg,
+      rgba(255, 238, 192, 0.08) 14deg,
+      rgba(255, 246, 214, 0.28) 34deg,
+      rgba(255, 251, 234, 0.36) 54deg,
+      rgba(255, 246, 214, 0.28) 74deg,
+      rgba(255, 238, 192, 0.08) 94deg,
+      transparent 108deg
+    );
+  mask-image:
+    linear-gradient(
+      180deg,
+      rgba(0, 0, 0, 0) 0%,
+      rgba(0, 0, 0, 0.75) 12%,
+      rgba(0, 0, 0, 0.94) 28%,
+      rgba(0, 0, 0, 0.68) 62%,
+      rgba(0, 0, 0, 0.24) 86%,
+      rgba(0, 0, 0, 0) 100%
+    ),
+    linear-gradient(
+      90deg,
+      rgba(0, 0, 0, 0) 0%,
+      rgba(0, 0, 0, 1) 18%,
+      rgba(0, 0, 0, 1) 82%,
+      rgba(0, 0, 0, 0) 100%
+    );
+  mask-composite: intersect;
 }
 
 /* Warm bounce highlight onto the honey-oak top ledge beneath the cover */
 .book-card::after {
   content: "";
   position: absolute;
-  left: -24%;
-  right: -24%;
-  bottom: calc(var(--shelf-board-h) - 14px);
-  height: 22px;
+  left: -34%;
+  right: -34%;
+  bottom: calc(var(--shelf-board-h) - 15px);
+  height: 26px;
   z-index: 1;
   pointer-events: none;
   opacity: 0;
+  filter: blur(4px);
   background: radial-gradient(
     ellipse at 50% 50%,
     rgba(255, 244, 200, 0.72) 0%,
@@ -302,6 +319,7 @@ body {
 .book-card:hover,
 .book-card:focus-visible {
   z-index: 5;
+  filter: brightness(1.04) contrast(1.02) saturate(1.04);
 }
 
 .book-card:focus-visible {
@@ -318,29 +336,15 @@ body {
     0 6px 12px rgba(28, 12, 0, 0.52);
 }
 
-/* Strongly darken unselected sibling book cards into shadow (never dim .shelf__item) */
-.shelf:has(.book-card:hover, .book-card:focus-visible)
-  .shelf__item:not(:has(.book-card:hover, .book-card:focus-visible))
-  .book-card {
-  filter: brightness(0.24) contrast(1.08) saturate(0.62);
-}
-
 @media (prefers-reduced-motion: no-preference) {
-  .cabinet::after,
   .book-card,
   .book-card::before,
   .book-card::after,
   .book-card__cover {
     transition:
-      transform 180ms ease,
       opacity 180ms ease,
       filter 180ms ease,
       box-shadow 180ms ease;
-  }
-
-  .book-card:hover .book-card__cover,
-  .book-card:focus-visible .book-card__cover {
-    transform: translateY(-6px);
   }
 }
 

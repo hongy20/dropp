@@ -8,26 +8,30 @@ See [proposal.md](proposal.md) for motivation. Currently, [library.css](../../..
 
 **Goals:**
 
-- Cast a realistic pure-CSS overhead triangular light beam across the _front_ of the active book cover (`pointer-events: none`), fading smoothly from top to bottom and pooling warmly onto the honey-oak shelf ledge beneath the book.
-- Darken all non-selected books dramatically ("placed in the dark") while keeping the active book, its title/metadata, and `:focus-visible` indicator crisp and readable.
+- Present a dark-room gallery resting ambiance by default so all books sit in soft low light until selected.
+- Cast a wide, soft-topped realistic pure-CSS overhead light beam across the _front_ of the active book cover (`pointer-events: none`) with blurred/feathered penumbra (no sharp triangular apex or rectangular clip lines), illuminating the active cover and pooling warmly onto the honey-oak shelf ledge beneath it.
+- Keep books completely stationary on hover/focus (no vertical jump/lift transform) while keeping the active book, its title/metadata, and `:focus-visible` indicator crisp and readable.
 - Keep the implementation 100% CSS in `src/library.css` with zero JS, zero external assets, and zero shelf-board stacking glitches.
 
 **Non-Goals:**
 
 - Mouse-tracking spotlight angles via JavaScript.
-- Altering shelf column counts or book card sizing.
+- Altering shelf column counts, book card sizing, or cover lift animations.
 
 ## Decisions
 
-1. **Front-overlaid triangular beam via `.book-card__cover` / `.book-card` pseudo-element with soft feathered clip**
-   - **Decision**: Render the overhead beam on a `z-index` layer above `.book-card__img` and `.book-card__meta` (or softly blended across the cover face with `pointer-events: none` and `mix-blend-mode: screen` / low-alpha warm cream-gold gradient) shaped as a downward-widening trapezoid/triangle originating above the top edge of the book (`top` bright warm highlight fading smoothly toward `bottom`), paired with a warm floor-bounce glow on the oak ledge directly underneath.
-   - **Rationale**: Overlaying the beam on top of the cover (`z-index` above cover artwork) immediately reads as an external overhead lamp shining onto the book rather than a card backglow, while keeping rectangular box edges invisible by clipping/feathering the beam horizontally inside a wider pseudo-element or radial/linear mask.
-   - **Alternatives considered**: Keeping `z-index: -1` behind the cover (fails to illuminate the cover face and always looks like a backdrop halo); adding SVG `<filter>` overlays (unnecessary DOM complexity compared to pure CSS gradients).
+1. **Dark-by-default resting state on `.cabinet::after` and `.book-card`**
+   - **Decision**: Render `.cabinet::after` (`z-index: 1`, `opacity: 1`) permanently as a dark-room ambient veil and apply resting low-light dimming (`filter: brightness(0.32) contrast(1.06) saturate(0.72)`) directly to `.book-card`, restoring full brightness (`filter: brightness(1.04) contrast(1.02) saturate(1.04)`) on `.book-card:hover, .book-card:focus-visible`.
+   - **Rationale**: Eliminates the jarring flash when hovering switches the whole shelf from bright to dark, keeps `.shelf__item::after` shelf boards intact without per-item `opacity`/`filter`, and lets the active spotlight beam pop naturally out of the resting gallery dark.
+   - **Alternatives considered**: Bright resting state with `:has()` sibling darkening (feels jumpy on hover entry/exit).
 
-2. **High-contrast dark-room dimming targeted strictly at unselected `.book-card` elements**
-   - **Decision**: Use `.shelf:has(.book-card:hover, .book-card:focus-visible) .shelf__item:not(:has(.book-card:hover, .book-card:focus-visible)) .book-card` with strong darkening (e.g., `filter: brightness(0.24) contrast(1.06) saturate(0.65)` and deeper cast shadow, avoiding `opacity` washout against the warm oak wall) plus an optional pure-CSS cabinet ambient darkening veil (`z-index: 1`, below active `.book-card` at `z-index: 3` and below `.shelf__item::after` board or layered carefully so active card & its shelf ledge shine out).
-   - **Rationale**: `filter: brightness(...)` darkens the actual cover colors into realistic low-light shadow without letting the bright golden-oak wall bleed through like low `opacity` does. Keeping selectors strictly on `.book-card` prevents `.shelf__item::after` shelf boards from inheriting a stacking context or getting dimmed unevenly across columns.
-   - **Alternatives considered**: Dimming `.shelf__item` directly (rejected because `.shelf__item::after` owns the full-width wooden board for the entire row).
+2. **Wide, soft-topped front-overlaid volumetric beam via blurred `conic-gradient` + `radial-gradient` and intersected masks**
+   - **Decision**: Render `.book-card::before` at `z-index: 4` (`pointer-events: none`, `mix-blend-mode: screen`, `filter: blur(12px)`) across wide bounds (`left: -64%; right: -64%; top: -54px`) combining a soft top-aperture `radial-gradient` and a wide-angle `conic-gradient` (`108deg` cone originating at `50% -26%`) masked vertically and horizontally via `mask-composite: intersect`, paired with a wider blurred ledge bounce on `.book-card::after`.
+   - **Rationale**: Originating the cone well above the card with `blur(12px)` and intersecting vertical/horizontal fade masks produces a realistic overhead lamp spread with a soft top opening and zero sharp edges.
+
+3. **Stationary books without vertical lift**
+   - **Decision**: Remove `transform: translateY(...)` and `transform` transitions completely so hovered/focused books remain seated on the shelf board, highlighted purely by illumination, spotlight beam, ledge bounce, and deeper shadow (with opacity/filter/shadow transitions gated by `prefers-reduced-motion: no-preference`).
+   - **Rationale**: Prevents distracting physical "jumping" on hover while keeping `prefers-reduced-motion: reduce` instantly responsive.
 
 ## Risks / Trade-offs
 
