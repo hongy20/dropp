@@ -27,6 +27,15 @@ export const BOOKS: readonly BookManifest[] = [
     basePath: "books/daily-prophet",
     coverPath: "books/daily-prophet/page_1.svg",
   },
+  {
+    id: "celestia",
+    title: "Celestia",
+    subtitle: "A Kinetic Star Atlas",
+    pageCount: 6,
+    aspectRatio: "1000 / 1414",
+    basePath: "books/celestia",
+    coverPath: "books/celestia/page_1.svg",
+  },
 ];
 
 /**

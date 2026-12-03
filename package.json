@@ -11,7 +11,8 @@
     "lint": "oxlint",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
-    "generate:showcase": "node scripts/generate-showcase.ts"
+    "generate:showcase": "node scripts/generate-showcase.ts",
+    "generate:celestia": "node scripts/generate-celestia.ts"
   },
   "devDependencies": {
     "oxfmt": "^0.80.0",
