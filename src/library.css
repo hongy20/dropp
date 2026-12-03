@@ -106,6 +106,7 @@ body {
 /* Full-bleed golden honey-oak bookcase wall */
 .cabinet {
   position: relative;
+  isolation: isolate;
   min-height: calc(100dvh - 102px);
   overflow-x: clip;
   background-color: #b47c38;
@@ -128,6 +129,21 @@ body {
     ),
     linear-gradient(180deg, #ab7230 0%, #bf873f 46%, #a66d2c 100%);
   box-shadow: inset 0 16px 28px rgba(38, 16, 2, 0.45);
+}
+
+/* Ambient dark-room veil activated when a book is hovered or focused */
+.cabinet::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(ellipse at 50% 35%, rgba(16, 8, 2, 0.42), rgba(10, 5, 1, 0.68));
+}
+
+.cabinet:has(.book-card:hover, .book-card:focus-visible)::after {
+  opacity: 1;
 }
 
 .shelf {
@@ -226,42 +242,53 @@ body {
   border-radius: 6px;
 }
 
-/* Overhead warm spotlight cone (illuminated on hover / focus-visible) */
+/* Front-overlaid overhead triangular warm spotlight beam (illuminated on hover / focus-visible) */
 .book-card::before {
   content: "";
   position: absolute;
-  inset: -24px -16px calc(var(--shelf-board-h) - 14px);
-  z-index: -1;
-  border-radius: 14px;
+  top: -42px;
+  bottom: calc(var(--shelf-board-h) - 12px);
+  left: -36%;
+  right: -36%;
+  z-index: 4;
   pointer-events: none;
   opacity: 0;
-  background:
-    conic-gradient(
-      from 164deg at 50% -4%,
-      transparent 0deg,
-      rgba(255, 244, 206, 0.28) 15deg,
-      rgba(255, 249, 224, 0.42) 24deg,
-      transparent 40deg
-    ),
-    radial-gradient(ellipse 75% 65% at 50% 42%, rgba(255, 240, 196, 0.26), transparent 72%);
+  mix-blend-mode: screen;
+  background: conic-gradient(
+    from 154deg at 50% 0%,
+    transparent 0deg,
+    rgba(255, 240, 198, 0.08) 10deg,
+    rgba(255, 246, 218, 0.34) 22deg,
+    rgba(255, 250, 232, 0.42) 26deg,
+    rgba(255, 246, 218, 0.34) 30deg,
+    rgba(255, 240, 198, 0.08) 42deg,
+    transparent 52deg
+  );
+  mask-image: linear-gradient(
+    180deg,
+    rgba(0, 0, 0, 0.92) 0%,
+    rgba(0, 0, 0, 0.72) 48%,
+    rgba(0, 0, 0, 0.3) 82%,
+    rgba(0, 0, 0, 0) 100%
+  );
 }
 
 /* Warm bounce highlight onto the honey-oak top ledge beneath the cover */
 .book-card::after {
   content: "";
   position: absolute;
-  left: -10%;
-  right: -10%;
-  bottom: calc(var(--shelf-board-h) - 10px);
-  height: 18px;
-  z-index: -1;
+  left: -24%;
+  right: -24%;
+  bottom: calc(var(--shelf-board-h) - 14px);
+  height: 22px;
+  z-index: 1;
   pointer-events: none;
   opacity: 0;
   background: radial-gradient(
     ellipse at 50% 50%,
-    rgba(255, 244, 204, 0.62) 0%,
-    rgba(255, 224, 152, 0.24) 54%,
-    transparent 78%
+    rgba(255, 244, 200, 0.72) 0%,
+    rgba(255, 222, 146, 0.32) 48%,
+    transparent 76%
   );
 }
 
@@ -274,7 +301,7 @@ body {
 
 .book-card:hover,
 .book-card:focus-visible {
-  z-index: 3;
+  z-index: 5;
 }
 
 .book-card:focus-visible {
@@ -282,15 +309,24 @@ body {
   outline-offset: 4px;
 }
 
-/* Subtly dim unselected sibling book cards (never dim .shelf__item) */
+.book-card:hover .book-card__cover,
+.book-card:focus-visible .book-card__cover {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 248, 224, 0.45),
+    inset 4px 0 8px rgba(0, 0, 0, 0.14),
+    0 18px 30px rgba(36, 16, 2, 0.72),
+    0 6px 12px rgba(28, 12, 0, 0.52);
+}
+
+/* Strongly darken unselected sibling book cards into shadow (never dim .shelf__item) */
 .shelf:has(.book-card:hover, .book-card:focus-visible)
   .shelf__item:not(:has(.book-card:hover, .book-card:focus-visible))
   .book-card {
-  opacity: 0.72;
-  filter: brightness(0.86) saturate(0.9);
+  filter: brightness(0.24) contrast(1.08) saturate(0.62);
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .cabinet::after,
   .book-card,
   .book-card::before,
   .book-card::after,
@@ -305,15 +341,12 @@ body {
   .book-card:hover .book-card__cover,
   .book-card:focus-visible .book-card__cover {
     transform: translateY(-6px);
-    box-shadow:
-      inset 4px 0 8px rgba(0, 0, 0, 0.14),
-      0 18px 30px rgba(36, 16, 2, 0.72),
-      0 6px 12px rgba(28, 12, 0, 0.52);
   }
 }
 
 .book-card__cover {
   position: relative;
+  z-index: 2;
   aspect-ratio: var(--book-aspect, 2115 / 2990);
   width: 100%;
   margin-top: auto;
