@@ -31,7 +31,7 @@ The project SHALL be initialized with Vite (`vanilla-ts`), configured with `stri
 
 ### Requirement: Native horizontal flex scroll-snap container with momentum multi-page swipe
 
-`.book` SHALL be styled as `display: flex`, `overflow-x: auto`, `overflow-y: hidden`, `scroll-snap-type: x mandatory`, fill the viewport (`100dvh`), hide its scrollbar, and set both `overscroll-behavior-x: none` and `overscroll-behavior-y: none` (including on `html, body` so browser back/forward history gestures, edge elastic bounce-back, and Android pull-to-refresh or vertical overscroll are suppressed during horizontal turns). Each `.page` SHALL be `flex: 0 0 100%` of the scroller width with `scroll-snap-align: center` and `scroll-snap-stop: normal`, centering its `.page__content` with reasonable surrounding padding so fast, strong swipes can traverse multiple pages via native momentum.
+`.book` SHALL be styled as `display: flex`, `overflow-x: auto`, `overflow-y: hidden`, `scroll-snap-type: x mandatory`, fill the viewport (`100dvh`), hide its scrollbar, and set `overscroll-behavior: none` (including on `html, body` to suppress history swipe, bounce, and pull-to-refresh). Each `.page` SHALL use `flex: 0 0 100%`, `scroll-snap-align: center`, and `scroll-snap-stop: normal`, centering padded `.page__content` for native multi-page momentum.
 
 #### Scenario: Normal gesture snaps to the adjacent page
 
@@ -91,7 +91,7 @@ Each `.page__content` SHALL mount its page artwork at runtime via `fetch()` (usi
 
 ### Requirement: Native SVG hyperlinks preserved inside inline page SVGs
 
-Existing native SVG `<a href="...">` elements inside `public/pages/page_*.svg` SHALL be preserved untouched and exposed as natively clickable and keyboard-focusable hyperlinks when mounted inline, with zero JS click handlers and zero edits to `public/pages/page_*.svg`.
+Existing native SVG `<a href="...">` elements inside `public/books/<id>/page_*.svg` SHALL be preserved untouched and exposed as natively clickable and keyboard-focusable hyperlinks when mounted inline, with zero JS click handlers and zero edits to `public/books/<id>/page_*.svg`.
 
 #### Scenario: URLs inside page SVGs open as native SVG hyperlinks
 
