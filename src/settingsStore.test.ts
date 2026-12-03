@@ -33,9 +33,19 @@ describe("readSettings", () => {
 
   it("validates individual fields and ignores unknown values", () => {
     const partialInvalid = createMemoryStorage({
-      [SETTINGS_STORAGE_KEY]: JSON.stringify({ mode: "curl", portraitLayout: "diagonal" }),
+      [SETTINGS_STORAGE_KEY]: JSON.stringify({
+        mode: "curl",
+        portraitLayout: "diagonal",
+        theme: "sepia",
+        motionLighting: "yes",
+      }),
     });
-    expect(readSettings(partialInvalid)).toEqual({ mode: "curl", portraitLayout: "horizontal" });
+    expect(readSettings(partialInvalid)).toEqual({
+      mode: "curl",
+      portraitLayout: "horizontal",
+      theme: "sepia",
+      motionLighting: false,
+    });
   });
 
   it("falls back to defaults when storage throws", () => {
@@ -57,14 +67,22 @@ describe("writeSettings", () => {
     expect(writeSettings({ mode: "stack" }, storage)).toEqual({
       mode: "stack",
       portraitLayout: "horizontal",
+      theme: "dark",
+      motionLighting: false,
     });
-    expect(writeSettings({ portraitLayout: "vertical" }, storage)).toEqual({
+    expect(
+      writeSettings({ portraitLayout: "vertical", theme: "light", motionLighting: true }, storage),
+    ).toEqual({
       mode: "stack",
       portraitLayout: "vertical",
+      theme: "light",
+      motionLighting: true,
     });
     expect(readSettings(storage)).toEqual({
       mode: "stack",
       portraitLayout: "vertical",
+      theme: "light",
+      motionLighting: true,
     });
   });
 
@@ -77,12 +95,19 @@ describe("writeSettings", () => {
     };
     expect(
       writeSettings(
-        { mode: "invalid" as unknown as "slide", portraitLayout: "vertical" },
+        {
+          mode: "invalid" as unknown as "slide",
+          portraitLayout: "vertical",
+          theme: "neon" as unknown as "dark",
+          motionLighting: "true" as unknown as boolean,
+        },
         throwingStorage,
       ),
     ).toEqual({
       mode: "slide",
       portraitLayout: "vertical",
+      theme: "dark",
+      motionLighting: false,
     });
   });
 });
@@ -107,12 +132,13 @@ describe("sanitizeReturnUrl", () => {
 });
 
 describe("evaluateSettingsCapabilities", () => {
-  it("enables all options when view(), HTML-in-Canvas, and portrait are supported", () => {
+  it("enables all options when view(), HTML-in-Canvas, orientation, and portrait are supported", () => {
     expect(
       evaluateSettingsCapabilities({
         supportsViewTimeline: true,
         supportsHtmlInCanvas: true,
         isPortrait: true,
+        supportsOrientation: true,
       }),
     ).toEqual({
       mode: {
@@ -124,14 +150,16 @@ describe("evaluateSettingsCapabilities", () => {
         horizontal: { disabled: false, reason: null },
         vertical: { disabled: false, reason: null },
       },
+      motionLighting: { disabled: false, reason: null },
     });
   });
 
-  it("disables stack and curl without view(), curl without HTML-in-Canvas, and vertical in landscape", () => {
+  it("disables stack, curl, vertical, and motionLighting with descriptive reasons when unsupported", () => {
     const result = evaluateSettingsCapabilities({
       supportsViewTimeline: false,
       supportsHtmlInCanvas: false,
       isPortrait: false,
+      supportsOrientation: false,
       missingHtmlInCanvas: ['<canvas content="drawable">'],
     });
     expect(result.mode.slide.disabled).toBe(false);
@@ -142,16 +170,21 @@ describe("evaluateSettingsCapabilities", () => {
     expect(result.portraitLayout.horizontal.disabled).toBe(false);
     expect(result.portraitLayout.vertical.disabled).toBe(true);
     expect(result.portraitLayout.vertical.reason).toContain("landscape");
+    expect(result.motionLighting.disabled).toBe(true);
+    expect(result.motionLighting.reason).toContain("DeviceOrientationEvent");
 
     const missingHtmlOnly = evaluateSettingsCapabilities({
       supportsViewTimeline: true,
       supportsHtmlInCanvas: false,
       isPortrait: true,
+      supportsOrientation: true,
       missingHtmlInCanvas: ['<canvas content="drawable">'],
     });
     expect(missingHtmlOnly.mode.stack.disabled).toBe(false);
     expect(missingHtmlOnly.mode.curl.disabled).toBe(true);
     expect(missingHtmlOnly.mode.curl.reason).toContain('<canvas content="drawable">');
     expect(missingHtmlOnly.portraitLayout.vertical.disabled).toBe(false);
+    expect(missingHtmlOnly.motionLighting.disabled).toBe(true);
+    expect(missingHtmlOnly.motionLighting.reason).toContain("Curl");
   });
 });

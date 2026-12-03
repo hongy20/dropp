@@ -1,14 +1,21 @@
 import "./style.css";
 import { type BookManifest, getBookPagePaths, resolveBook } from "./books/catalog";
+import { createChromeIdleController } from "./chromeIdle";
+import { createFullscreenController } from "./fullscreen";
 import { detectHtmlInCanvas, showUnsupportedMessage } from "./gl/featureDetect";
 import { createMotionLightingController } from "./gl/motionLighting";
 import { DEFAULT_LIGHT_POS, initBookRenderer } from "./gl/renderer";
 import { buildSpreadPairs } from "./gl/spreadLayout";
 import { createPageIndicatorController } from "./pageIndicator";
-import { readSettings } from "./settingsStore";
+import { type ReaderSettings, readSettings } from "./settingsStore";
 import { mountInlineSvgs } from "./svgLoader";
 
-function applyPersistedPreferences(): void {
+interface AppliedPreferences {
+  readonly settings: ReaderSettings;
+  readonly effectiveMode: ReaderSettings["mode"];
+}
+
+function applyPersistedPreferences(): AppliedPreferences {
   const settings = readSettings();
   const supportsViewTimeline =
     typeof CSS !== "undefined" &&
@@ -17,17 +24,94 @@ function applyPersistedPreferences(): void {
   const effectiveMode =
     settings.mode !== "slide" && !supportsViewTimeline ? "slide" : settings.mode;
 
+  document.documentElement.dataset.theme = settings.theme;
+  document.body.dataset.theme = settings.theme;
   document.body.dataset.mode = effectiveMode;
   document.body.dataset.layout = settings.portraitLayout;
 
-  const settingsLink = document.getElementById("controls-settings");
-  if (settingsLink instanceof HTMLAnchorElement) {
-    const returnPath = `./reader.html${window.location.search}`;
-    settingsLink.href = `./settings.html?return=${encodeURIComponent(returnPath)}`;
-  }
+  return { settings, effectiveMode };
 }
 
-applyPersistedPreferences();
+const { settings, effectiveMode } = applyPersistedPreferences();
+
+function setupReaderChrome(bookEl: HTMLElement | null): void {
+  const chromeEl = document.getElementById("reader-chrome");
+  const fullscreenBtn = document.getElementById("controls-fullscreen");
+
+  const fullscreen =
+    fullscreenBtn instanceof HTMLButtonElement
+      ? createFullscreenController({ button: fullscreenBtn })
+      : null;
+  const chromeIdle = chromeEl ? createChromeIdleController({ element: chromeEl }) : null;
+
+  if (!chromeEl || !chromeIdle) {
+    if (fullscreen) {
+      window.addEventListener("pagehide", () => fullscreen.dispose(), { once: true });
+    }
+    return;
+  }
+
+  let hovered = false;
+  let focused = false;
+  const syncHeld = (): void => {
+    chromeIdle.setHeld(hovered || focused);
+  };
+
+  const chromeButtons = Array.from(chromeEl.querySelectorAll<HTMLElement>(".chrome-btn"));
+  const onBtnEnter = (): void => {
+    hovered = true;
+    syncHeld();
+  };
+  const onBtnLeave = (): void => {
+    hovered = false;
+    syncHeld();
+  };
+  for (const btn of chromeButtons) {
+    btn.addEventListener("pointerenter", onBtnEnter);
+    btn.addEventListener("pointerleave", onBtnLeave);
+  }
+
+  const onFocusIn = (): void => {
+    focused = true;
+    syncHeld();
+  };
+  const onFocusOut = (event: FocusEvent): void => {
+    const nextTarget = event.relatedTarget;
+    focused = nextTarget instanceof Node && chromeEl.contains(nextTarget);
+    syncHeld();
+  };
+  chromeEl.addEventListener("focusin", onFocusIn);
+  chromeEl.addEventListener("focusout", onFocusOut);
+
+  const onWake = (): void => {
+    chromeIdle.reveal();
+  };
+  window.addEventListener("pointerdown", onWake, { passive: true });
+  window.addEventListener("pointermove", onWake, { passive: true });
+  window.addEventListener("wheel", onWake, { passive: true });
+  window.addEventListener("keydown", onWake, { passive: true });
+  bookEl?.addEventListener("scroll", onWake, { passive: true });
+
+  window.addEventListener(
+    "pagehide",
+    () => {
+      for (const btn of chromeButtons) {
+        btn.removeEventListener("pointerenter", onBtnEnter);
+        btn.removeEventListener("pointerleave", onBtnLeave);
+      }
+      chromeEl.removeEventListener("focusin", onFocusIn);
+      chromeEl.removeEventListener("focusout", onFocusOut);
+      window.removeEventListener("pointerdown", onWake);
+      window.removeEventListener("pointermove", onWake);
+      window.removeEventListener("wheel", onWake);
+      window.removeEventListener("keydown", onWake);
+      bookEl?.removeEventListener("scroll", onWake);
+      chromeIdle.dispose();
+      fullscreen?.dispose();
+    },
+    { once: true },
+  );
+}
 
 function showBookNotFound(requestedId: string | null): void {
   document.title = "Book Not Found — Dropp";
@@ -135,25 +219,17 @@ function populateBookPages(bookEl: HTMLElement, manifest: BookManifest): void {
   bookEl.append(fragment);
 }
 
-function disableMotionButton(): void {
-  const motionButton = document.getElementById("controls-motion-light");
-  if (motionButton instanceof HTMLButtonElement) {
-    motionButton.disabled = true;
-    motionButton.setAttribute("aria-pressed", "false");
-  }
-}
-
 const requestedBookId = new URLSearchParams(window.location.search).get("book");
 const manifest = resolveBook(requestedBookId);
+const book = document.querySelector<HTMLElement>(".book");
+setupReaderChrome(book);
 
 if (!manifest) {
-  disableMotionButton();
   showBookNotFound(requestedBookId);
 } else {
   document.title = `${manifest.title} — Dropp`;
 
   const canvas = document.getElementById("book-canvas");
-  const book = document.querySelector<HTMLElement>(".book");
 
   if (canvas instanceof HTMLCanvasElement && book) {
     book.style.setProperty("--page-aspect", manifest.aspectRatio);
@@ -164,7 +240,6 @@ if (!manifest) {
     if (pages.length > 0) {
       const result = detectHtmlInCanvas(canvas);
       if (!result.supported) {
-        disableMotionButton();
         showUnsupportedMessage(result.missing);
       } else {
         const indicatorEl = document.getElementById("page-indicator");
@@ -203,21 +278,13 @@ if (!manifest) {
           );
         }
 
-        const motionButton = document.getElementById("controls-motion-light");
-        if (motionButton instanceof HTMLButtonElement) {
+        if (settings.motionLighting && effectiveMode === "curl") {
           const motionLighting = createMotionLightingController({
             baseLightPos: DEFAULT_LIGHT_POS,
             onLightPos: (pos) => renderer.setLightPos(pos),
           });
-          if (!motionLighting.isSupported) {
-            motionButton.disabled = true;
-            motionButton.title = "Motion sensors are unavailable in this browser";
-          } else {
-            motionButton.addEventListener("click", () => {
-              void motionLighting.toggle().then((enabled) => {
-                motionButton.setAttribute("aria-pressed", String(enabled));
-              });
-            });
+          if (motionLighting.isSupported) {
+            void motionLighting.enable();
             window.addEventListener(
               "pagehide",
               () => {
@@ -227,6 +294,7 @@ if (!manifest) {
             );
           }
         }
+
         const slots = Array.from(book.querySelectorAll<HTMLElement>(".page__svg-slot[data-svg]"));
         void mountInlineSvgs(slots, {
           onPageMounted: () => {
@@ -234,10 +302,6 @@ if (!manifest) {
           },
         });
       }
-    } else {
-      disableMotionButton();
     }
-  } else {
-    disableMotionButton();
   }
 }

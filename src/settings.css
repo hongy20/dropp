@@ -162,9 +162,33 @@ body {
 }
 
 .setting-option__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   font-size: 15px;
   font-weight: 700;
   color: #fff8eb;
+}
+
+.theme-swatch {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 248, 235, 0.35);
+  flex-shrink: 0;
+}
+
+.theme-swatch--dark {
+  background: #1a1917;
+}
+
+.theme-swatch--sepia {
+  background: #e8dfd0;
+}
+
+.theme-swatch--light {
+  background: #f2f1ee;
 }
 
 .setting-option__desc {

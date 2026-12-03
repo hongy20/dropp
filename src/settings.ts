@@ -3,6 +3,7 @@ import { detectHtmlInCanvas } from "./gl/featureDetect";
 import {
   type OptionCapability,
   type PortraitLayout,
+  type ReaderTheme,
   type TransitionMode,
   evaluateSettingsCapabilities,
   readSettings,
@@ -13,6 +14,7 @@ import {
 interface CapabilityProbeSummary {
   readonly supportsViewTimeline: boolean;
   readonly supportsHtmlInCanvas: boolean;
+  readonly supportsOrientation: boolean;
   readonly missingHtmlInCanvas: readonly string[];
 }
 
@@ -21,6 +23,8 @@ function probeBrowserCapabilities(): CapabilityProbeSummary {
     typeof CSS !== "undefined" &&
     typeof CSS.supports === "function" &&
     CSS.supports("animation-timeline", "view()");
+  const supportsOrientation =
+    typeof window !== "undefined" && typeof window.DeviceOrientationEvent !== "undefined";
 
   const probeCanvas = document.createElement("canvas");
   probeCanvas.setAttribute("content", "drawable");
@@ -31,6 +35,7 @@ function probeBrowserCapabilities(): CapabilityProbeSummary {
     return {
       supportsViewTimeline,
       supportsHtmlInCanvas: true,
+      supportsOrientation,
       missingHtmlInCanvas: [],
     };
   }
@@ -38,20 +43,17 @@ function probeBrowserCapabilities(): CapabilityProbeSummary {
   return {
     supportsViewTimeline,
     supportsHtmlInCanvas: false,
+    supportsOrientation,
     missingHtmlInCanvas: htmlInCanvasResult.missing,
   };
 }
 
-function applyOptionCapability(
-  groupName: "mode" | "portraitLayout",
-  value: string,
+function applyInputCapability(
+  input: HTMLInputElement | null,
   descId: string,
   reasonId: string,
   capability: OptionCapability,
 ): void {
-  const input = document.querySelector<HTMLInputElement>(
-    `input[name="${groupName}"][value="${value}"]`,
-  );
   const reasonEl = document.getElementById(reasonId);
   const wrapper = input?.closest<HTMLElement>(".setting-option") ?? null;
   if (!input || !reasonEl) {
@@ -70,6 +72,19 @@ function applyOptionCapability(
     reasonEl.hidden = true;
     input.setAttribute("aria-describedby", descId);
   }
+}
+
+function applyOptionCapability(
+  groupName: "mode" | "portraitLayout",
+  value: string,
+  descId: string,
+  reasonId: string,
+  capability: OptionCapability,
+): void {
+  const input = document.querySelector<HTMLInputElement>(
+    `input[name="${groupName}"][value="${value}"]`,
+  );
+  applyInputCapability(input, descId, reasonId, capability);
 }
 
 function setupReturnLink(): void {
@@ -105,6 +120,18 @@ function hydrateSelectedInputs(): void {
   if (layoutInput) {
     layoutInput.checked = true;
   }
+
+  const themeInput = document.querySelector<HTMLInputElement>(
+    `input[name="theme"][value="${settings.theme}"]`,
+  );
+  if (themeInput) {
+    themeInput.checked = true;
+  }
+
+  const motionInput = document.getElementById("setting-motion-lighting");
+  if (motionInput instanceof HTMLInputElement) {
+    motionInput.checked = settings.motionLighting;
+  }
 }
 
 setupReturnLink();
@@ -117,6 +144,7 @@ function refreshCapabilities(): void {
   const caps = evaluateSettingsCapabilities({
     supportsViewTimeline: browserCaps.supportsViewTimeline,
     supportsHtmlInCanvas: browserCaps.supportsHtmlInCanvas,
+    supportsOrientation: browserCaps.supportsOrientation,
     missingHtmlInCanvas: browserCaps.missingHtmlInCanvas,
     isPortrait: portraitQuery.matches,
   });
@@ -138,6 +166,13 @@ function refreshCapabilities(): void {
     "layout-vertical-reason",
     caps.portraitLayout.vertical,
   );
+  const motionInput = document.getElementById("setting-motion-lighting");
+  applyInputCapability(
+    motionInput instanceof HTMLInputElement ? motionInput : null,
+    "motion-lighting-desc",
+    "motion-lighting-reason",
+    caps.motionLighting,
+  );
 }
 
 refreshCapabilities();
@@ -145,6 +180,48 @@ portraitQuery.addEventListener("change", refreshCapabilities);
 
 const form = document.getElementById("settings-form");
 const statusEl = document.getElementById("settings-status");
+
+async function handleMotionLightingToggle(input: HTMLInputElement): Promise<void> {
+  if (!input.checked) {
+    writeSettings({ motionLighting: false });
+    if (statusEl) {
+      statusEl.textContent = "Preferences saved.";
+    }
+    return;
+  }
+
+  const orientationCtor = (
+    window as unknown as {
+      DeviceOrientationEvent?: { requestPermission?: () => Promise<"granted" | "denied"> };
+    }
+  ).DeviceOrientationEvent;
+
+  if (typeof orientationCtor?.requestPermission === "function") {
+    try {
+      const permission = await orientationCtor.requestPermission();
+      if (permission !== "granted") {
+        input.checked = false;
+        writeSettings({ motionLighting: false });
+        if (statusEl) {
+          statusEl.textContent = "Motion sensor permission was denied.";
+        }
+        return;
+      }
+    } catch {
+      input.checked = false;
+      writeSettings({ motionLighting: false });
+      if (statusEl) {
+        statusEl.textContent = "Motion sensor permission was denied.";
+      }
+      return;
+    }
+  }
+
+  writeSettings({ motionLighting: true });
+  if (statusEl) {
+    statusEl.textContent = "Preferences saved.";
+  }
+}
 
 form?.addEventListener("change", (event) => {
   const target = event.target;
@@ -156,6 +233,11 @@ form?.addEventListener("change", (event) => {
     writeSettings({ mode: target.value as TransitionMode });
   } else if (target.name === "portraitLayout") {
     writeSettings({ portraitLayout: target.value as PortraitLayout });
+  } else if (target.name === "theme") {
+    writeSettings({ theme: target.value as ReaderTheme });
+  } else if (target.name === "motionLighting") {
+    void handleMotionLightingToggle(target);
+    return;
   } else {
     return;
   }
