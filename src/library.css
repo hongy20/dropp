@@ -375,7 +375,7 @@ body {
   flex-direction: column;
   justify-content: flex-end;
   gap: 2px;
-  padding: 18px 10px 8px;
+  padding: 18px 10px 10px;
   background: linear-gradient(
     180deg,
     rgba(22, 12, 4, 0) 0%,
@@ -410,4 +410,19 @@ body {
   font-weight: 600;
   letter-spacing: 0.02em;
   color: #f6cf86;
+}
+
+.book-card__progress {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 4px;
+  background: rgba(16, 8, 2, 0.65);
+  pointer-events: none;
+}
+
+.book-card__progress-fill {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #e0a94c 0%, #ffe69d 100%);
 }

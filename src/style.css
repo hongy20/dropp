@@ -417,11 +417,14 @@ body[data-layout="vertical"] .book.book--zoomed {
 .page-indicator {
   position: fixed;
   left: 50%;
-  bottom: 16px;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
   transform: translateX(-50%);
-  z-index: 10;
-  pointer-events: none;
-  padding: 6px 14px;
+  z-index: 12;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  pointer-events: auto;
+  padding: 7px 14px;
   border: 1px solid var(--chrome-border);
   border-radius: 999px;
   background: var(--indicator-bg);
@@ -434,17 +437,196 @@ body[data-layout="vertical"] .book.book--zoomed {
     sans-serif;
   letter-spacing: 0.02em;
   white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
   opacity: 1;
+}
+
+.page-indicator:hover {
+  background: var(--chrome-hover-bg);
+}
+
+.page-indicator:focus-visible {
+  outline: 2px solid var(--chrome-focus);
+  outline-offset: 2px;
+}
+
+.page-indicator__bookmark {
+  display: none;
+  color: var(--popover-accent);
+  flex-shrink: 0;
+}
+
+.page-indicator--bookmarked .page-indicator__bookmark {
+  display: block;
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .page-indicator {
-    transition: opacity 300ms ease;
+    transition:
+      opacity 300ms ease,
+      background-color 150ms ease;
   }
 }
 
 .page-indicator--idle {
   opacity: 0;
+}
+
+.reading-popover {
+  position: fixed;
+  left: 50%;
+  bottom: calc(58px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: 13;
+  width: min(320px, calc(100vw - 24px));
+  padding: 14px;
+  border: 1px solid var(--chrome-border);
+  border-radius: 14px;
+  background: var(--popover-bg);
+  color: var(--popover-fg);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.reading-popover[hidden] {
+  display: none;
+}
+
+.reading-popover__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.reading-popover__current {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.reading-popover__bookmark-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border: 1px solid var(--chrome-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--popover-fg);
+  font:
+    600 12px/1 system-ui,
+    -apple-system,
+    sans-serif;
+  cursor: pointer;
+}
+
+.reading-popover__bookmark-btn:hover {
+  background: var(--chrome-hover-bg);
+}
+
+.reading-popover__bookmark-btn[aria-pressed="true"] {
+  border-color: var(--popover-accent);
+  color: var(--popover-accent);
+}
+
+.reading-popover__bookmark-btn[aria-pressed="true"] svg {
+  fill: currentColor;
+}
+
+.reading-popover__bookmark-btn:focus-visible,
+.reading-popover__jump:focus-visible,
+.reading-popover__remove:focus-visible,
+.reading-popover__scrubber:focus-visible {
+  outline: 2px solid var(--chrome-focus);
+  outline-offset: 2px;
+}
+
+.reading-popover__scrubber-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.reading-popover__scrubber {
+  flex: 1 1 auto;
+  min-width: 0;
+  accent-color: var(--popover-accent);
+  cursor: pointer;
+}
+
+.reading-popover__scrubber-value {
+  flex-shrink: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--popover-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.reading-popover__bookmarks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.reading-popover__section-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--popover-muted);
+}
+
+.reading-popover__empty {
+  font-size: 12.5px;
+  color: var(--popover-muted);
+}
+
+.reading-popover__list {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 112px;
+  overflow-y: auto;
+}
+
+.reading-popover__item {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--chrome-border);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.reading-popover__jump,
+.reading-popover__remove {
+  border: 0;
+  background: transparent;
+  color: var(--popover-fg);
+  font:
+    600 12px/1 system-ui,
+    -apple-system,
+    sans-serif;
+  cursor: pointer;
+}
+
+.reading-popover__jump {
+  padding: 5px 8px 5px 10px;
+}
+
+.reading-popover__remove {
+  padding: 5px 8px 5px 4px;
+  color: var(--popover-muted);
+}
+
+.reading-popover__jump:hover,
+.reading-popover__remove:hover {
+  background: var(--chrome-hover-bg);
+  color: var(--popover-fg);
 }
 
 .stage {

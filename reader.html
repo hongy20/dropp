@@ -73,12 +73,80 @@
     <canvas id="book-canvas" class="stage" content="drawable">
       <main class="book" drawable aria-label="Dropp Reader"></main>
     </canvas>
-    <output
-      id="page-indicator"
-      class="page-indicator"
+    <span
+      id="page-indicator-live"
+      class="sr-only"
+      role="status"
       aria-live="polite"
       aria-atomic="true"
-    ></output>
+    ></span>
+    <section
+      id="reading-popover"
+      class="reading-popover"
+      aria-label="Reading progress and bookmarks"
+      hidden
+    >
+      <div class="reading-popover__header">
+        <span id="popover-current-label" class="reading-popover__current">Page 1</span>
+        <button
+          id="popover-bookmark-btn"
+          class="reading-popover__bookmark-btn"
+          type="button"
+          aria-pressed="false"
+        >
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z" />
+          </svg>
+          <span id="popover-bookmark-text">Bookmark</span>
+        </button>
+      </div>
+      <div class="reading-popover__scrubber-row">
+        <label for="popover-scrubber" class="sr-only">Jump to page</label>
+        <input
+          id="popover-scrubber"
+          class="reading-popover__scrubber"
+          type="range"
+          min="1"
+          max="1"
+          value="1"
+        />
+        <span id="popover-scrubber-value" class="reading-popover__scrubber-value">1 / 1</span>
+      </div>
+      <div class="reading-popover__bookmarks">
+        <p class="reading-popover__section-label">Bookmarks</p>
+        <p id="popover-bookmarks-empty" class="reading-popover__empty">No bookmarks yet.</p>
+        <ul id="popover-bookmarks-list" class="reading-popover__list"></ul>
+      </div>
+    </section>
+    <button
+      id="page-indicator"
+      class="page-indicator"
+      type="button"
+      aria-expanded="false"
+      aria-controls="reading-popover"
+    >
+      <svg
+        class="page-indicator__bookmark"
+        width="13"
+        height="13"
+        viewBox="0 0 24 24"
+        fill="currentColor"
+        aria-hidden="true"
+      >
+        <path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z" />
+      </svg>
+      <span id="page-indicator-label"></span>
+    </button>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
