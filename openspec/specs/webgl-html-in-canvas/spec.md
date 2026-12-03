@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Renders live HTML page content as GPU textures on a densely tessellated, pixel-aligned plane inside a `<canvas content="drawable">` raw WebGL2 overlay using Chrome 158+'s HTML-in-Canvas API (`texElementSubImage2D`, `getElementImageDefaultSize`, `updateElementGeometry`, and `CanvasPaintEvent`) while preserving native CSS scrolling.
+Renders live HTML page content as GPU textures on a densely tessellated, pixel-aligned plane inside a `<canvas content="drawable">` raw WebGL2 overlay using Chrome 157+'s HTML-in-Canvas API (`texElementSubImage2D`, `getElementImageDefaultSize`, `updateElementGeometry`, and `CanvasPaintEvent`) while preserving native CSS scrolling.
 
 ## Requirements
 
@@ -17,12 +17,12 @@ A `<canvas content="drawable">` element SHALL be fixed over the viewport with a 
 
 ### Requirement: Single-DOM native scroll pass-through and hit-test geometry sync
 
-The `<main class="book" drawable>` scroller and its pages SHALL live inside `<canvas content="drawable">`, with `drawable` on `.book` and each `<article class="page__content" drawable>`. The application SHALL synchronize `.book` and active `.page__content` hit-test geometry via `canvas.updateElementGeometry(el, { canvasTransform })` in canvas CSS pixel units so user input (trackpad, touch, wheel, keyboard, `:hover`, inline SVG `<a>` links, and button clicks) reaches `.book` and `.page__content` and produces the exact snap pagination and `--progress` behavior established in `book-scroller` and `css-scroll-state`.
+`<main class="book" drawable>` and `<article class="page__content" drawable>` SHALL live inside `<canvas content="drawable">`, syncing `.book` and active `.page__content` hit-test geometry via `canvas.updateElementGeometry(el, { canvasTransform })` in canvas CSS pixels so trackpad, touch, wheel, keyboard, `:hover`, and inline SVG `<a>` inputs reach DOM elements with `book-scroller` and `css-scroll-state` parity.
 
 #### Scenario: Native scroll, snap, and button interaction behave identically with WebGL overlay active
 
 - **WHEN** the user scrolls, swipes, hovers, or clicks interactive controls over the viewport with the WebGL canvas active
-- **THEN** `.book` scrolls and snaps one page per gesture identically to `book-scroller`, `view(inline)` updates `--progress`, and `.page__badge` receives `:hover` and click events
+- **THEN** `.book` scrolls and snaps one page per gesture identically to `book-scroller`, `view(inline)` updates `--progress`, and interactive elements inside `.page__content` receive `:hover` and click events
 
 #### Scenario: Inline SVG hyperlinks remain clickable through WebGL hit-test sync
 
@@ -31,7 +31,7 @@ The `<main class="book" drawable>` scroller and its pages SHALL live inside `<ca
 
 ### Requirement: Upfront HTML-in-Canvas feature detection
 
-Before initializing the renderer, the application SHALL feature-detect `content="drawable"` (`'content' in HTMLCanvasElement.prototype` and `canvas.content === 'drawable'`), `texElementSubImage2D`, `getElementImageDefaultSize`, and `updateElementGeometry` in Chrome 157+, and SHALL display a clear in-page diagnostic message stating Chrome 157+ without experimental flag instructions and without throwing unhandled errors if any required feature is unavailable. No fallback renderer SHALL be included.
+Before initializing the renderer, the app SHALL detect `content="drawable"` (`'content' in HTMLCanvasElement.prototype` and `canvas.content === 'drawable'`), `texElementSubImage2D`, `getElementImageDefaultSize`, and `updateElementGeometry`, showing an in-page Chrome 157+ message without flag instructions or uncaught errors if unavailable, with no fallback renderer.
 
 #### Scenario: Unsupported browser displays diagnostic banner cleanly
 
@@ -40,7 +40,7 @@ Before initializing the renderer, the application SHALL feature-detect `content=
 
 ### Requirement: Event-driven live DOM texture upload via `texElementSubImage2D`
 
-Each `<article class="page__content" drawable>` SHALL be backed by its own WebGL2 texture, pre-allocated via `gl.texImage2D` using `Math.ceil`-rounded `canvas.getElementImageDefaultSize(el)` dimensions and uploaded exclusively via `gl.texElementSubImage2D(gl.TEXTURE_2D, 0, 0, 0, el)` (with zero DOM-to-image polyfills). Re-uploads SHALL occur only inside the canvas `paint` (`CanvasPaintEvent`) handler for `.page__content` elements reported in `event.changedElements` (plus initial paint or resize when default size changes)—never every frame and never for unedited pages during scroll—and SHALL be sampled upright (`UNPACK_FLIP_Y_WEBGL = 1`) with premultiplied alpha (`UNPACK_PREMULTIPLY_ALPHA_WEBGL = 1`).
+Each `.page__content` SHALL allocate its WebGL2 texture via `gl.texImage2D` from `Math.ceil`-rounded `canvas.getElementImageDefaultSize(el)` and upload exclusively via `gl.texElementSubImage2D(gl.TEXTURE_2D, 0, 0, 0, el)` (zero DOM-to-image polyfills) with `UNPACK_FLIP_Y_WEBGL = 1` and `UNPACK_PREMULTIPLY_ALPHA_WEBGL = 1`, re-uploading only in the `paint` (`CanvasPaintEvent`) handler for `event.changedElements` (plus initial paint or size change).
 
 #### Scenario: Live DOM edits and CSS hover states update the WebGL texture on paint
 
@@ -58,12 +58,12 @@ The page mesh SHALL be a plane in the XY-plane with the binding along the Y-axis
 
 ### Requirement: Zoomed WebGL view transform and hit-test geometry sync
 
-When zoomed or panned (`scale > 1`), the WebGL2 renderer SHALL apply the zoom and pan transform cleanly around the gesture focal point, re-rasterize the active visible page texture at scaled resolution via `texElementSubImage2D` (bounded by GPU texture limits) so vector SVG content stays crisp and return it to default resolution on reset to `scale = 1`, and update `canvas.updateElementGeometry` so inline SVG links and page badges stay hit-test aligned.
+When zoomed or panned (`scale > 1`), the WebGL2 renderer SHALL apply the zoom and pan transform cleanly around the gesture focal point, re-rasterize the active visible page texture at scaled resolution via `texElementSubImage2D` (bounded by GPU texture limits) so vector SVG content stays crisp and return it to default resolution on reset to `scale = 1`, and update `canvas.updateElementGeometry` so inline SVG links and interactive elements stay hit-test aligned.
 
 #### Scenario: Zoomed WebGL page renders sharply with aligned interactive hit-testing
 
 - **WHEN** a page is zoomed and panned (`scale > 1`) in `reader.html`
-- **THEN** the rendered WebGL page re-rasterizes at crisp scaled resolution around the zoomed focal region cleanly and clickable badges or SVG links remain aligned with their visual positions
+- **THEN** the rendered WebGL page re-rasterizes at crisp scaled resolution around the zoomed focal region cleanly and clickable elements or SVG links remain aligned with their visual positions
 
 ### Requirement: Live animated media updates inside HTML-in-Canvas page textures
 

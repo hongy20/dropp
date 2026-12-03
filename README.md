@@ -5,7 +5,7 @@ A lightweight, functional browser e-book reader built with vanilla TypeScript an
 ## Overview
 
 - **Vanilla TypeScript, no frameworks**: Built directly on standard browser APIs, CSS, and WebGL2 with zero runtime dependencies.
-- **Lightweight functional reader**: Browse a static book library, turn pages smoothly across `Slide`, `Stack`, and 3D `Curl` modes, navigate native inline SVG links, and zoom/pan cleanly (see [`openspec/`](openspec/) for planned and active features).
+- **Lightweight functional reader**: Browse a wooden bookshelf library, turn pages smoothly across `Slide`, `Stack`, and 3D `Curl` modes (including landscape double-page spreads), navigate native inline SVG links, zoom/pan cleanly, toggle opt-in motion lighting, and configure persisted reader settings (see [`openspec/`](openspec/) for planned and active features).
 - **Spec-driven & vibe-coded**: All behavior is authored and tracked through [OpenSpec](openspec/) specifications with a minimal CI setup (`oxlint`, `oxfmt`, `vitest`, TypeScript + Vite build, and automated GitHub Pages deployment).
 
 ## Browser Requirements
@@ -29,6 +29,7 @@ Available scripts:
 - `npm test` — run unit tests (`vitest`)
 - `npm run lint` — run `oxlint`
 - `npm run format` / `npm run format:check` — format or check formatting with `oxfmt`
+- `npm run generate:showcase` — regenerate _The Daily Prophet_ static SVG pages from source keyframes
 
 ## Repository Structure
 
@@ -36,17 +37,25 @@ Available scripts:
 ├── .github/workflows/
 │   ├── ci.yml                # CI checks (lint, format, test, build)
 │   └── deploy.yml            # GitHub Pages build & deployment
-├── index.html                # Book library shelf landing page
+├── index.html                # Wooden bookshelf library landing page
 ├── reader.html               # E-book reader scroller & drawable WebGL canvas
-├── public/books/malaga/      # Static vector book pages (page_1.svg .. page_18.svg)
+├── settings.html             # Reader preferences & feature-availability page
+├── public/books/
+│   ├── malaga/               # Static vector book pages (page_1.svg .. page_18.svg)
+│   └── daily-prophet/        # Generated showcase broadsheet with embedded APNGs (page_1.svg .. page_4.svg)
+├── scripts/                  # Zero-dependency PNG/APNG helpers & generate-showcase.ts
 ├── src/
 │   ├── books/catalog.ts      # Static book catalog manifest & lookup
 │   ├── library.ts            # Library shelf entry point
 │   ├── library.css           # Library shelf styling
+│   ├── settings.ts           # Settings page entry point & feature checks
+│   ├── settings.css          # Settings page styling
+│   ├── settingsStore.ts      # Persisted reader preferences (localStorage)
 │   ├── main.ts               # Reader entry point
 │   ├── style.css             # Reader layout, scroll-snap, view(inline) timelines, modes
+│   ├── pageIndicator.ts      # External bottom page indicator & auto-fade
 │   ├── svgLoader.ts          # Base-aware inline SVG loader & ID/style scoping
-│   ├── gl/                   # WebGL2 renderer, HTML-in-Canvas texture/geometry sync, curl math
+│   ├── gl/                   # WebGL2 renderer, HTML-in-Canvas texture/geometry sync, curl math, spreads, zoom/pan, motion lighting, animated page refresh
 │   └── shaders/              # GLSL ES 3.00 curl vertex & fragment shaders
 └── openspec/
     ├── specs/                # Synced capability specifications
@@ -60,8 +69,10 @@ All behavior is specified under [`openspec/`](openspec/):
 - [`openspec/specs/`](openspec/specs/) — synced capability specs:
   - [`book-library`](openspec/specs/book-library/spec.md)
   - [`book-scroller`](openspec/specs/book-scroller/spec.md)
-  - [`css-scroll-state`](openspec/specs/css-scroll-state/spec.md)
-  - [`webgl-html-in-canvas`](openspec/specs/webgl-html-in-canvas/spec.md)
   - [`cone-page-curl`](openspec/specs/cone-page-curl/spec.md)
+  - [`css-scroll-state`](openspec/specs/css-scroll-state/spec.md)
+  - [`motion-lighting`](openspec/specs/motion-lighting/spec.md)
   - [`project-tooling`](openspec/specs/project-tooling/spec.md)
   - [`public-demo-deployment`](openspec/specs/public-demo-deployment/spec.md)
+  - [`reader-settings`](openspec/specs/reader-settings/spec.md)
+  - [`webgl-html-in-canvas`](openspec/specs/webgl-html-in-canvas/spec.md)
