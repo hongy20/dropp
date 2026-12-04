@@ -2,6 +2,7 @@ import "./library.css";
 import { BOOKS, type BookManifest } from "./books/catalog";
 import { computeProgressRatio, readBookProgress } from "./readingStore";
 import { resolveSvgUrl } from "./svgLoader";
+import { attachTouchSpotlight } from "./shelfSpotlight";
 
 function createBookCard(book: BookManifest): HTMLLIElement {
   const item = document.createElement("li");
@@ -70,7 +71,20 @@ function createBookCard(book: BookManifest): HTMLLIElement {
   }
 
   link.append(cover);
-  item.append(link);
+
+  const board = document.createElement("div");
+  board.className = "shelf__board";
+  board.setAttribute("aria-hidden", "true");
+
+  const boardFront = document.createElement("div");
+  boardFront.className = "shelf__board-front";
+  const boardTop = document.createElement("div");
+  boardTop.className = "shelf__board-top";
+  const boardBottom = document.createElement("div");
+  boardBottom.className = "shelf__board-bottom";
+  board.append(boardFront, boardTop, boardBottom);
+
+  item.append(link, board);
   return item;
 }
 
@@ -81,4 +95,5 @@ if (shelf) {
     fragment.append(createBookCard(book));
   }
   shelf.append(fragment);
+  attachTouchSpotlight(shelf);
 }

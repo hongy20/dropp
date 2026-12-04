@@ -8,11 +8,11 @@ Maps opt-in browser device orientation readings (`DeviceOrientationEvent`) into 
 
 ### Requirement: Opt-in browser orientation mapping to `u_lightPos`
 
-The application SHALL provide an opt-in `Motion light` toggle in `.controls` (off by default) that listens to `DeviceOrientationEvent` (`beta` and `gamma` tilt) when enabled and maps device tilt into 3D light coordinates passed to the `cone-page-curl` renderer's `u_lightPos` uniform.
+The application SHALL expose an opt-in `Motion light` preference in `settings.html` (off by default, persisted in `localStorage`) instead of a reader top-bar button; when enabled and in `curl` mode, `reader.html` SHALL listen to `DeviceOrientationEvent` (`beta` and `gamma` tilt) and map device tilt into 3D light coordinates passed to the `cone-page-curl` renderer's `u_lightPos` uniform.
 
 #### Scenario: Tilting an enabled device shifts page shading
 
-- **WHEN** the `Motion light` toggle is enabled and `DeviceOrientationEvent` reports a device tilt
+- **WHEN** the `Motion light` preference is enabled in `settings.html` and `DeviceOrientationEvent` reports a device tilt in `reader.html` (`curl` mode)
 - **THEN** `u_lightPos` updates proportionally to the tilt angle and updates the curled page's Lambert shading
 
 ### Requirement: Bounded light coordinates, smoothing, and deadband gating
@@ -26,7 +26,7 @@ The motion-to-light mapper SHALL clamp tilt inputs and output `u_lightPos` to fi
 
 ### Requirement: Permission handling and silent fallback to static default lighting
 
-When `DeviceOrientationEvent.requestPermission` is present, enabling `Motion light` SHALL invoke it from the toggle gesture; when sensors are unsupported, denied, disabled, or on desktop without inertial sensors, the application SHALL fall back silently to the static default `u_lightPos` with no pointer-parallax fallback.
+When `DeviceOrientationEvent.requestPermission` is present, enabling `Motion light` in `settings.html` SHALL invoke it directly from the toggle gesture (reverting to disabled if denied); on `reader.html`, when sensors are unsupported, denied, disabled, or on desktop without inertial sensors, the application SHALL fall back silently to the static default `u_lightPos` with no pointer-parallax fallback.
 
 #### Scenario: Unsupported, denied, or desktop browser falls back cleanly
 

@@ -14,15 +14,21 @@
 
 html,
 body {
-  min-height: 100dvh;
+  height: 100dvh;
   background-color: #9c672b;
   color: #fff8eb;
   font-family: system-ui, -apple-system, sans-serif;
-  overflow-y: auto;
+  overflow: hidden;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
 }
 
 /* Carved medium-oak top navigation rail */
 .library-header {
+  flex: 0 0 auto;
   position: relative;
   z-index: 4;
   padding: clamp(18px, 3vw, 28px) clamp(16px, 4.5vw, 64px) clamp(16px, 2.5vw, 22px);
@@ -98,19 +104,27 @@ body {
 }
 
 .library {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
   width: 100%;
   max-width: none;
   padding: 0;
 }
 
-/* Full-bleed golden honey-oak bookcase wall */
+/* Full-bleed golden honey-oak bookcase wall and unified eye-level 3D scrollport */
 .cabinet {
   position: relative;
-  isolation: isolate;
-  min-height: calc(100dvh - 102px);
-  overflow-x: clip;
-  background-color: #b47c38;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  perspective: var(--shelf-perspective, 950px);
+  perspective-origin: 50% 50%;
+  background-color: #6b4116;
   background-image:
+    radial-gradient(ellipse at 50% 30%, rgba(14, 7, 2, 0.38), rgba(8, 4, 1, 0.58)),
     radial-gradient(ellipse at 50% 18%, rgba(255, 222, 162, 0.16), transparent 68%),
     linear-gradient(
       90deg,
@@ -128,18 +142,8 @@ body {
       rgba(116, 67, 20, 0.12) 144px 190px
     ),
     linear-gradient(180deg, #ab7230 0%, #bf873f 46%, #a66d2c 100%);
+  background-attachment: scroll, scroll, scroll, local, local, scroll;
   box-shadow: inset 0 16px 28px rgba(38, 16, 2, 0.45);
-}
-
-/* Ambient dark-room gallery veil (dark by default) */
-.cabinet::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  pointer-events: none;
-  opacity: 1;
-  background: radial-gradient(ellipse at 50% 30%, rgba(14, 7, 2, 0.38), rgba(8, 4, 1, 0.58));
 }
 
 .shelf {
@@ -147,6 +151,7 @@ body {
   --shelf-gap: clamp(16px, 3.5vw, 44px);
   --shelf-pad-x: clamp(16px, 4.5vw, 64px);
   --shelf-board-h: 26px;
+  --shelf-board-depth: 140px;
   --shelf-row-gap: clamp(20px, 3vw, 32px);
   max-width: 1200px;
   margin: 0 auto;
@@ -156,6 +161,8 @@ body {
   column-gap: var(--shelf-gap);
   row-gap: var(--shelf-row-gap);
   align-items: stretch;
+  pointer-events: none;
+  transform-style: preserve-3d;
   padding: clamp(20px, 3vw, 34px) var(--shelf-pad-x) clamp(24px, 3.5vw, 40px);
 }
 
@@ -176,51 +183,79 @@ body {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  pointer-events: none;
+  transform-style: preserve-3d;
 }
 
-/* Full-width thick sunlit honey-oak shelf board activated on the first item of each row */
-.shelf__item::after {
-  content: none;
+/* Full-width 3-face 3D honey-oak holding board activated on the first item of each row */
+.shelf__board {
+  display: none;
   position: absolute;
-  left: calc(-1 * var(--shelf-pad-x) - 100vw);
-  right: auto;
+  left: calc(-1 * var(--shelf-pad-x) - 50vw);
   bottom: 0;
-  width: 300vw;
+  width: 200vw;
   height: var(--shelf-board-h);
   z-index: 0;
   pointer-events: none;
-  background-color: #c99449;
-  background-image:
-    var(--wood-grain-h),
-    linear-gradient(
-      180deg,
-      #b57e34 0%,
-      #d6a75c 2px,
-      #eed092 8px,
-      #faecc7 10px,
-      #cfa054 12px,
-      #b68136 20px,
-      #8f5c1e 24px,
-      #5a340f 100%
-    );
-  border-top: 1px solid rgba(98, 54, 16, 0.55);
-  border-bottom: 1px solid #3f2107;
-  box-shadow:
-    inset 0 1px 2px rgba(58, 28, 6, 0.35),
-    0 12px 22px rgba(34, 15, 2, 0.72),
-    0 4px 8px rgba(24, 10, 0, 0.52);
+  transform-style: preserve-3d;
 }
 
 @media (orientation: landscape) {
-  .shelf__item:nth-child(3n + 1)::after {
-    content: "";
+  .shelf__item:nth-child(3n + 1) > .shelf__board {
+    display: block;
   }
 }
 
 @media (orientation: portrait) {
-  .shelf__item:nth-child(2n + 1)::after {
-    content: "";
+  .shelf__item:nth-child(2n + 1) > .shelf__board {
+    display: block;
   }
+}
+
+.shelf__board-front {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  background-color: #7d5323;
+  background-image:
+    var(--wood-grain-h),
+    linear-gradient(180deg, #9c6b2f 0%, #ad7a38 3px, #8f5e24 12px, #6c4316 22px, #47290b 100%);
+  border-top: 1px solid rgba(255, 224, 170, 0.22);
+  border-bottom: 1px solid #2b1504;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 232, 186, 0.14),
+    0 12px 22px rgba(10, 4, 0, 0.72),
+    0 4px 8px rgba(8, 3, 0, 0.56);
+}
+
+.shelf__board-top {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  height: var(--shelf-board-depth);
+  transform-origin: 50% 100%;
+  transform: rotateX(90deg);
+  backface-visibility: hidden;
+  background-color: #5e3914;
+  background-image:
+    var(--wood-grain-h), linear-gradient(180deg, #2a1404 0%, #583513 55%, #845520 96%, #9b6a2e 100%);
+  border-bottom: 1px solid rgba(255, 224, 170, 0.16);
+}
+
+.shelf__board-bottom {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: var(--shelf-board-depth);
+  transform-origin: 50% 0%;
+  transform: rotateX(-90deg);
+  backface-visibility: hidden;
+  background-color: #3d2109;
+  background-image:
+    var(--wood-grain-h), linear-gradient(180deg, #5c3715 0%, #3d2109 48%, #211003 100%);
+  border-top: 1px solid rgba(30, 14, 2, 0.65);
 }
 
 .book-card {
@@ -228,23 +263,26 @@ body {
   z-index: 2;
   display: flex;
   flex-direction: column;
+  flex: 1 1 auto;
   width: 100%;
   max-width: 180px;
-  height: 100%;
   margin-inline: auto;
-  padding-bottom: calc(var(--shelf-board-h) - 8px);
+  margin-bottom: var(--shelf-board-h);
   color: inherit;
   text-decoration: none;
   border-radius: 6px;
+  pointer-events: auto;
+  transform: translateZ(-32px) rotateX(6deg);
+  transform-origin: 50% 100%;
   filter: brightness(0.48) contrast(1.04) saturate(0.82);
 }
 
-/* Front-overlaid overhead spotlight cone (illuminated on hover / focus-visible) */
+/* Front-overlaid overhead spotlight cone (illuminated on hover / focus-visible / touch) */
 .book-card::before {
   content: "";
   position: absolute;
   top: -34px;
-  bottom: calc(var(--shelf-board-h) - 10px);
+  bottom: -2px;
   left: -80%;
   right: -80%;
   z-index: 4;
@@ -279,8 +317,8 @@ body {
   position: absolute;
   left: -34%;
   right: -34%;
-  bottom: calc(var(--shelf-board-h) - 15px);
-  height: 26px;
+  bottom: -6px;
+  height: 22px;
   z-index: 1;
   pointer-events: none;
   opacity: 0;
@@ -293,15 +331,15 @@ body {
   );
 }
 
-.book-card:hover::before,
 .book-card:focus-visible::before,
-.book-card:hover::after,
-.book-card:focus-visible::after {
+.book-card[data-spotlight="true"]::before,
+.book-card:focus-visible::after,
+.book-card[data-spotlight="true"]::after {
   opacity: 1;
 }
 
-.book-card:hover,
-.book-card:focus-visible {
+.book-card:focus-visible,
+.book-card[data-spotlight="true"] {
   z-index: 5;
   filter: brightness(1.04) contrast(1.02) saturate(1.04);
 }
@@ -311,14 +349,35 @@ body {
   outline-offset: 4px;
 }
 
-.book-card:hover .book-card__cover,
-.book-card:focus-visible .book-card__cover {
+.book-card:focus-visible .book-card__cover,
+.book-card[data-spotlight="true"] .book-card__cover {
   box-shadow:
     inset 0 1px 0 rgba(255, 248, 224, 0.45),
     inset 5px 0 10px rgba(0, 0, 0, 0.2),
     0 3px 0 rgba(30, 18, 8, 0.92),
     0 6px 10px rgba(14, 6, 0, 0.82),
     0 18px 30px rgba(28, 12, 0, 0.7);
+}
+
+@media (hover: hover) {
+  .book-card:hover::before,
+  .book-card:hover::after {
+    opacity: 1;
+  }
+
+  .book-card:hover {
+    z-index: 5;
+    filter: brightness(1.04) contrast(1.02) saturate(1.04);
+  }
+
+  .book-card:hover .book-card__cover {
+    box-shadow:
+      inset 0 1px 0 rgba(255, 248, 224, 0.45),
+      inset 5px 0 10px rgba(0, 0, 0, 0.2),
+      0 3px 0 rgba(30, 18, 8, 0.92),
+      0 6px 10px rgba(14, 6, 0, 0.82),
+      0 18px 30px rgba(28, 12, 0, 0.7);
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -342,8 +401,6 @@ body {
   border-radius: 2px 4px 3px 2px;
   overflow: hidden;
   background: #fdfbf7;
-  transform: perspective(640px) rotateX(10deg);
-  transform-origin: 50% 100%;
   box-shadow:
     inset 5px 0 10px rgba(0, 0, 0, 0.22),
     inset 0 1px 0 rgba(255, 248, 224, 0.18),
@@ -402,6 +459,10 @@ body {
   font-weight: 600;
   letter-spacing: 0.02em;
   color: #f6cf86;
+}
+
+.book-card[data-spotlight="true"] .book-card__pages::after {
+  content: " · Tap to open";
 }
 
 .book-card__progress {
