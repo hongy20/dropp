@@ -12,4 +12,4 @@
 ## 3. Verification
 
 - [x] 3.1 Run `npm test`, `npm run lint`, `npm run format:check`, and `npm run build` and confirm all checks pass cleanly with zero warnings or formatting errors.
-- [ ] 3.2 Manually inspect `index.html` via `npm run dev` in Chrome DevTools (touch device emulation and desktop): verify two-tap spotlight-then-open, switching spotlight between books, tap-outside and `Escape` dismissal without sticky `:hover`, native touch scrolling starting on a book card without toggling spotlight, single-click mouse and keyboard `Tab`/`Enter` navigation, and returning via browser Back clearing stale `data-spotlight`.
+- [x] 3.2 Manually inspect `index.html` via `npm run dev` in Chrome DevTools (touch device emulation and desktop): verify two-tap spotlight-then-open, switching spotlight between books, tap-outside and `Escape` dismissal without sticky `:hover`, native touch scrolling starting on a book card without toggling spotlight, single-click mouse and keyboard `Tab`/`Enter` navigation, and returning via browser Back clearing stale `data-spotlight`.
