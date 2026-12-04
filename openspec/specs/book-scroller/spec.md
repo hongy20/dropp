@@ -17,12 +17,12 @@ The project SHALL be initialized with Vite (`vanilla-ts`), configured with `stri
 
 ### Requirement: Book scroller and renderer-agnostic page DOM structure
 
-`reader.html` SHALL render `.book` with `1..N` `.page` elements and `--page-aspect` from the selected catalog book, populated with inline `<svg>` content inside `.page__content` without embedded page-number badges, plus `Library` and `Settings` links in `.controls`, an external bottom `.page-indicator` outside `<canvas>`, and preserved native SVG links.
+`reader.html` SHALL render `.book` with `1..N` `.page` elements and `--page-aspect` from the selected catalog book, populated with inline `<svg>` content inside `.page__content` without embedded page-number badges, plus minimal icon-only top-left `Library` and top-right `Fullscreen` corner controls (without `Settings` or `Motion light` controls in `reader.html`), an external bottom `.page-indicator` outside `<canvas>`, and preserved native SVG links.
 
 #### Scenario: Eighteen accessible HTML/SVG pages rendered
 
 - **WHEN** `reader.html` is loaded in Chrome with the default Málaga catalog book
-- **THEN** `.book` contains 18 `.page` elements rendering inline `page_1.svg` through `page_18.svg` cleanly without `.page__badge` overlays inside `.page__content`, and `.controls` includes `Library` and `Settings` links
+- **THEN** `.book` contains 18 `.page` elements rendering inline `page_1.svg` through `page_18.svg` cleanly without `.page__badge` overlays inside `.page__content`, and reader chrome contains only the icon-only `Library` and `Fullscreen` corner controls
 
 #### Scenario: Selected catalog book renders N accessible HTML/SVG pages
 
@@ -50,16 +50,16 @@ The project SHALL be initialized with Vite (`vanilla-ts`), configured with `stri
 
 ### Requirement: Bottom-centered page number badge
 
-The reader SHALL display the active page indicator (`.page-indicator`) outside `.page__content` and `<canvas>`, fixed horizontally centered near the bottom edge of the viewport, formatting portrait pages as `Page N / Total` and landscape spreads as `Pages L–R / Total` (or `Page N / Total` on single-sided cover/back spreads), and auto-fading after `2500 ms` of inactivity.
+The reader SHALL display the active page indicator (`.page-indicator`) outside `.page__content` and `<canvas>` as an interactive `<button>` centered near the bottom edge, formatting portrait pages as `Page N / Total` and landscape spreads as `Pages L–R / Total` (or `Page N / Total` on single-sided cover/back spreads), indicating when any visible page is bookmarked, toggling the bookmarks/jump popover, and auto-fading after `2500 ms` of inactivity while the popover is closed.
 
 #### Scenario: Page number badge is centered at the bottom of each page
 
 - **WHEN** the reader displays page `1` or interior landscape spread `(2, 3)`
-- **THEN** `.page-indicator` renders outside `.page__content` and `<canvas>` horizontally centered near the bottom of the viewport showing `Page 1 / Total` or `Pages 2–3 / Total`
+- **THEN** `.page-indicator` renders outside `.page__content` and `<canvas>` horizontally centered near the bottom of the viewport showing `Page 1 / Total` or `Pages 2–3 / Total` plus an accessible bookmark state indicator when any visible page is bookmarked
 
 #### Scenario: Page indicator auto-fades after idle period and wakes on interaction
 
-- **WHEN** no page change or user interaction occurs for `2500 ms`
+- **WHEN** the bookmarks/jump popover is closed and no page change or user interaction occurs for `2500 ms`
 - **THEN** `.page-indicator` fades out smoothly (`opacity: 0`, respecting `prefers-reduced-motion`), and immediately fades back in when the user turns a page or interacts via pointer, wheel, or keyboard
 
 ### Requirement: Responsive aspect-ratio-preserving paper page styling
@@ -73,12 +73,12 @@ Each `.page__content` element SHALL preserve its aspect ratio and paper-like vis
 
 ### Requirement: Zero-JS navigation physics and no DOM movement
 
-All page-turn dragging, touch tracking, momentum, and snapping at `scale === 1` SHALL come exclusively from native CSS scrolling. The codebase SHALL NOT use JS animation libraries or mutate DOM element positions or scroll offsets (`style.transform`, `left`, `scrollLeft`, `scrollTo()`), and SHALL NOT register pointer, touch, or wheel listeners for page-turn navigation; scoped listeners MAY handle zoom and bounded pan when zooming or zoomed in.
+All page-turn dragging, touch tracking, momentum, and snapping at `scale === 1` SHALL come exclusively from native CSS scrolling. The codebase SHALL NOT use JS animation libraries, animate scroll offsets, or register pointer, touch, or wheel listeners for page-turn navigation; scoped listeners MAY handle zoom/pan while zoomed, and one-shot `scrollIntoView({ behavior: "instant" })` MAY execute strictly for initial saved-page resume or discrete bookmark/scrubber jumps.
 
 #### Scenario: Static inspection confirms zero navigation listeners or DOM movement
 
-- **WHEN** `src/` is searched for page-turn navigation handlers or DOM position/scroll mutations (`style.transform`, `scrollLeft`, `scrollTo`)
-- **THEN** zero page-turn navigation mutations are found and page turning at `scale = 1` uses native CSS `scroll-snap` only
+- **WHEN** `src/` is searched for page-turn navigation handlers or animated scroll/position mutations (`style.transform` for page motion, `scrollTo` smooth animations)
+- **THEN** zero page-turn navigation listeners or JS scroll animations are found, page turning at `scale = 1` uses native CSS `scroll-snap` only, and discrete jumps occur solely on initial resume or explicit bookmark/scrubber selection
 
 ### Requirement: Inline DOM SVG page content for screen-reader accessibility
 
@@ -163,3 +163,59 @@ On `@media (orientation: landscape)`, `.book` SHALL lay out pages as a physical 
 
 - **WHEN** the viewport is in portrait orientation
 - **THEN** `.book` snaps across all 18 single pages (`1..18`) identically to the single-page layout
+
+### Requirement: Minimal auto-fading corner chrome and fullscreen toggle
+
+`reader.html` SHALL provide a top-left icon-only `<a href="./">` (`aria-label="Back to library"`) and a top-right icon-only `<button>` (`aria-label="Enter fullscreen"` / `"Exit fullscreen"`, hidden when `document.fullscreenEnabled` is false) using the native Fullscreen API (`fullscreenchange`-synced) plus optional `f` key toggle; both controls SHALL auto-fade after `2500 ms` of inactivity and wake on interaction while staying visible on hover or focus.
+
+#### Scenario: Clicking the fullscreen button toggles browser fullscreen state
+
+- **WHEN** `document.fullscreenEnabled` is true and the visitor activates the top-right fullscreen button (or presses `f` outside text inputs without modifier keys)
+- **THEN** the reader enters or exits fullscreen via the native Fullscreen API and updates the button's `aria-label`, `aria-pressed`, and icon to match `fullscreenchange`
+
+#### Scenario: Unsupported fullscreen hides the fullscreen button cleanly
+
+- **WHEN** `document.fullscreenEnabled` is false
+- **THEN** the fullscreen toggle button is hidden without leaving an empty gap or breaking the top-left library link
+
+#### Scenario: Corner controls auto-fade during reading and stay visible while hovered or focused
+
+- **WHEN** no interaction occurs for `2500 ms` and neither corner control is hovered or keyboard-focused
+- **THEN** both corner controls fade smoothly to `opacity: 0` (respecting `prefers-reduced-motion`) and reappear immediately upon pointer movement, pointer press, scroll, wheel, keyboard input, hover, or focus
+
+### Requirement: Reader surround theme
+
+`reader.html` SHALL apply the persisted reading surround `theme` (`dark`, `sepia`, or `light`; default `dark`) via `body[data-theme]` to style the viewport background and floating chrome contrast without modifying page SVG artwork or WebGL curl rendering.
+
+#### Scenario: Persisted theme styles the reader surround and chrome contrast
+
+- **WHEN** `reader.html` loads with `theme` set to `dark`, `sepia`, or `light`
+- **THEN** `document.body.dataset.theme` matches that theme, updating the reader backdrop and floating control contrast while leaving SVG page content and curl geometry unchanged
+
+### Requirement: Persisted reading progress and automatic resume
+
+`reader.html` SHALL persist the active 1-based page number per book ID in `localStorage` (`dropp:reading-progress`, degrading safely if storage is unavailable) on page change, and SHALL restore the saved page on load via an instant discrete jump to the target `.page` (portrait) or `.spread` (landscape), overridden when `?page=<n>` or `#page-<n>` is present.
+
+#### Scenario: Reopening a book resumes at the last-read page
+
+- **WHEN** a visitor reads to page `7` of a book, leaves, and reopens `reader.html?book=<id>` without `?page=` or `#page-`
+- **THEN** the reader opens directly at page `7` (or its owning landscape spread) via an instant jump and updates `.page-indicator` and WebGL rendering immediately
+
+#### Scenario: Explicit URL page parameter or hash overrides saved progress
+
+- **WHEN** a visitor opens `reader.html?book=<id>&page=3` or `#page-3` while page `7` is saved
+- **THEN** the reader opens at page `3` cleanly without JS animation
+
+### Requirement: Per-book bookmarks and jump-to-page popover
+
+Activating `.page-indicator` SHALL open a compact bottom popover above `.page-indicator` with controls to bookmark/unbookmark the current page, jump directly to or remove any saved bookmark for the current book, and scrub via a range input (`1..N`) to jump instantaneously to any page; the popover SHALL close on jump, `Escape`, or outside click, and reset zoom to `scale = 1` before jumping if zoomed in.
+
+#### Scenario: Visitor bookmarks a page and jumps back to it later
+
+- **WHEN** a visitor opens the `.page-indicator` popover, toggles bookmark on page `5`, navigates elsewhere, and later selects bookmark `5` in the popover
+- **THEN** the bookmark persists across reloads, the reader jumps instantaneously to page `5`, and the popover closes cleanly
+
+#### Scenario: Visitor uses the page scrubber to jump directly to a page
+
+- **WHEN** a visitor opens the `.page-indicator` popover and selects page `14` on the page scrubber
+- **THEN** the reader jumps instantaneously to page `14` (or its owning spread in landscape) and updates `.page-indicator`
