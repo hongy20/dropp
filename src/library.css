@@ -293,15 +293,15 @@ body {
   );
 }
 
-.book-card:hover::before,
 .book-card:focus-visible::before,
-.book-card:hover::after,
-.book-card:focus-visible::after {
+.book-card[data-spotlight="true"]::before,
+.book-card:focus-visible::after,
+.book-card[data-spotlight="true"]::after {
   opacity: 1;
 }
 
-.book-card:hover,
-.book-card:focus-visible {
+.book-card:focus-visible,
+.book-card[data-spotlight="true"] {
   z-index: 5;
   filter: brightness(1.04) contrast(1.02) saturate(1.04);
 }
@@ -311,14 +311,35 @@ body {
   outline-offset: 4px;
 }
 
-.book-card:hover .book-card__cover,
-.book-card:focus-visible .book-card__cover {
+.book-card:focus-visible .book-card__cover,
+.book-card[data-spotlight="true"] .book-card__cover {
   box-shadow:
     inset 0 1px 0 rgba(255, 248, 224, 0.45),
     inset 5px 0 10px rgba(0, 0, 0, 0.2),
     0 3px 0 rgba(30, 18, 8, 0.92),
     0 6px 10px rgba(14, 6, 0, 0.82),
     0 18px 30px rgba(28, 12, 0, 0.7);
+}
+
+@media (hover: hover) {
+  .book-card:hover::before,
+  .book-card:hover::after {
+    opacity: 1;
+  }
+
+  .book-card:hover {
+    z-index: 5;
+    filter: brightness(1.04) contrast(1.02) saturate(1.04);
+  }
+
+  .book-card:hover .book-card__cover {
+    box-shadow:
+      inset 0 1px 0 rgba(255, 248, 224, 0.45),
+      inset 5px 0 10px rgba(0, 0, 0, 0.2),
+      0 3px 0 rgba(30, 18, 8, 0.92),
+      0 6px 10px rgba(14, 6, 0, 0.82),
+      0 18px 30px rgba(28, 12, 0, 0.7);
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -402,6 +423,10 @@ body {
   font-weight: 600;
   letter-spacing: 0.02em;
   color: #f6cf86;
+}
+
+.book-card[data-spotlight="true"] .book-card__pages::after {
+  content: " · Tap to open";
 }
 
 .book-card__progress {

@@ -2,6 +2,7 @@ import "./library.css";
 import { BOOKS, type BookManifest } from "./books/catalog";
 import { computeProgressRatio, readBookProgress } from "./readingStore";
 import { resolveSvgUrl } from "./svgLoader";
+import { attachTouchSpotlight } from "./shelfSpotlight";
 
 function createBookCard(book: BookManifest): HTMLLIElement {
   const item = document.createElement("li");
@@ -81,4 +82,5 @@ if (shelf) {
     fragment.append(createBookCard(book));
   }
   shelf.append(fragment);
+  attachTouchSpotlight(shelf);
 }
