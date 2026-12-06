@@ -3,6 +3,7 @@ import { BOOKS, type BookManifest } from "./books/catalog";
 import { computeProgressRatio, readBookProgress } from "./readingStore";
 import { resolveSvgUrl } from "./svgLoader";
 import { attachTouchSpotlight } from "./shelfSpotlight";
+import { attachLibraryViewTransitions } from "./viewTransition";
 
 function createBookCard(book: BookManifest): HTMLLIElement {
   const item = document.createElement("li");
@@ -10,6 +11,7 @@ function createBookCard(book: BookManifest): HTMLLIElement {
 
   const link = document.createElement("a");
   link.className = "book-card";
+  link.dataset.bookId = book.id;
   link.href = `./reader.html?book=${encodeURIComponent(book.id)}`;
 
   const cover = document.createElement("div");
@@ -96,4 +98,7 @@ if (shelf) {
   }
   shelf.append(fragment);
   attachTouchSpotlight(shelf);
+  if (BOOKS.length > 0) {
+    attachLibraryViewTransitions(shelf, BOOKS[0].id);
+  }
 }

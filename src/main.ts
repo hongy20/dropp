@@ -16,6 +16,7 @@ import {
 } from "./readingStore";
 import { type ReaderSettings, readSettings } from "./settingsStore";
 import { mountInlineSvgs } from "./svgLoader";
+import { attachReaderViewTransitions } from "./viewTransition";
 
 interface AppliedPreferences {
   readonly settings: ReaderSettings;
@@ -268,6 +269,7 @@ if (!manifest) {
       if (!result.supported) {
         showUnsupportedMessage(result.missing);
       } else {
+        attachReaderViewTransitions(result.canvas);
         const savedProgress = readBookProgress(activeBook.id, activeBook.pageCount);
         const initialPage = resolveInitialPage({
           search: window.location.search,
