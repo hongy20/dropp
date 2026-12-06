@@ -2,7 +2,7 @@
 
 ## Why
 
-`README.md` currently omits recently shipped features and modules—such as *Celestia* (`npm run generate:celestia`), 3D eye-level perspective bookshelf scrolling, touch shelf spotlight, minimal corner chrome with fullscreen and reading themes, reading progress/bookmarks, and modules like `src/readingStore.ts`, `src/shelfSpotlight.ts`, `src/chromeIdle.ts`, and `src/fullscreen.ts`—and will also need to reflect the newly proposed catalog books and reader enhancements once applied.
+`README.md` currently omits recently shipped features and modules—such as _Celestia_ (`npm run generate:celestia`), 3D eye-level perspective bookshelf scrolling, touch shelf spotlight, minimal corner chrome with fullscreen and reading themes, reading progress/bookmarks, and modules like `src/readingStore.ts`, `src/shelfSpotlight.ts`, `src/chromeIdle.ts`, and `src/fullscreen.ts`—and will also need to reflect the newly proposed catalog books and reader enhancements once applied.
 
 ## What Changes
 

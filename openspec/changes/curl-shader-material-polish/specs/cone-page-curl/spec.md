@@ -13,7 +13,7 @@ The shader pipeline SHALL compute a deformed surface normal in vertex space and 
 
 #### Scenario: Warm gilded inks glint selectively while neutral paper stays matte
 
-- **WHEN** a page containing warm gold/brass inks (such as *Celestia*) curls or tilts under `u_lightPos`
+- **WHEN** a page containing warm gold/brass inks (such as _Celestia_) curls or tilts under `u_lightPos`
 - **THEN** warm metallic ink regions exhibit a focused golden specular highlight while white/cream paper, black text, and dark backgrounds remain matte
 
 ## ADDED Requirements
