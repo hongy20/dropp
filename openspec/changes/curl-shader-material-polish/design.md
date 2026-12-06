@@ -33,7 +33,7 @@ See [proposal.md](proposal.md) for motivation. All page deformation occurs in `s
 
 3. **Selective warm metallic-foil weight from pixel chroma**
    - **Decision**: Compute `foilWeight = smoothstep(0.28, 0.58, chroma) * warmBias * luminanceGate` where `warmBias` favors gold/amber/brass hues (`r > b`, `g > 0.45 * r`, bounded luminance `[0.25, 0.92]`) so antique gold/amber ink glints brightly with a tight Blinn-Phong highlight (`pow(ndoth, 42.0)` tinted gold), while neutral cream paper, black text, and saturated cool blues receive only a subtle broad satin sheen (`pow(ndoth, 10.0) * 0.04`).
-   - **Rationale**: Enhances *Celestia*, *Málaga*, *Flora Botanica*, and *Kaleido* automatically with zero book-specific flags or extra texture channels.
+   - **Rationale**: Enhances _Celestia_, _Málaga_, _Flora Botanica_, and _Kaleido_ automatically with zero book-specific flags or extra texture channels.
 
 4. **Shared `computeCameraZ` from `src/gl/camera.ts`**
    - **Decision**: Export `computeCameraZ(viewportHeight)` from `src/gl/camera.ts` (using the exact existing `fov = 45°` formula `0.5 * viewportHeight / tan(pi/8)`) and upload `u_cameraPos = (0, 0, camZ)` alongside `u_lightPos` once per frame in `renderer.ts`.

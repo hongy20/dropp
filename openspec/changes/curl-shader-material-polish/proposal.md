@@ -2,7 +2,7 @@
 
 ## Why
 
-`src/shaders/page.frag.glsl` currently applies only flat Lambert diffuse shading (`0.55 + 0.45 * ndotl`), leaving open spreads without a physical spine-gutter shadow, paper surfaces without subtle tactile grain, and metallic-gold showcase plates (such as *Celestia* under 3D curl or `Motion light`) completely matte.
+`src/shaders/page.frag.glsl` currently applies only flat Lambert diffuse shading (`0.55 + 0.45 * ndotl`), leaving open spreads without a physical spine-gutter shadow, paper surfaces without subtle tactile grain, and metallic-gold showcase plates (such as _Celestia_ under 3D curl or `Motion light`) completely matte.
 
 ## What Changes
 

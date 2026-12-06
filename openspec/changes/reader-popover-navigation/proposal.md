@@ -2,7 +2,7 @@
 
 ## Why
 
-In multi-page books like the 18-page *Málaga* brochure, jumping via a bare numeric range scrubber (`1..N`) requires guessing which page holds a given spread or section. Adding a lazy-loaded horizontal page thumbnail strip and an optional Table of Contents (`Contents`) tab inside the existing bottom `#reading-popover` lets readers visually browse pages and jump to named chapters without adding any top-bar chrome.
+In multi-page books like the 18-page _Málaga_ brochure, jumping via a bare numeric range scrubber (`1..N`) requires guessing which page holds a given spread or section. Adding a lazy-loaded horizontal page thumbnail strip and an optional Table of Contents (`Contents`) tab inside the existing bottom `#reading-popover` lets readers visually browse pages and jump to named chapters without adding any top-bar chrome.
 
 ## What Changes
 
