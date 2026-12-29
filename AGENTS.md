@@ -61,3 +61,8 @@ Start with [`openspec/`](openspec/) (`openspec/changes/` for proposed changes an
 - Target browser: Chrome 157+ only. Don't add polyfills for other browsers.
 - Keep dependencies minimal; every runtime dependency needs a spec justification.
 - Follow the repo's existing style; make surgical changes only.
+
+## Communication & Context Efficiency
+
+- **Short, direct replies**: Keep chat messages straight to the point and under ~10-15 lines unless asked for deep detail. Use flat bullets; skip filler intros, recaps, and diff restatements—link modified files instead.
+- **Protect main context**: Delegate broad codebase searches, noisy log/test inspections, and routine `git`/`gh` checks to lightweight subagents (`research`, `flash_lite`, or `flash`) so raw tool output stays out of the main thread. Don't re-run `lint`/`test`/`build` in the main session after a subagent verified them.
